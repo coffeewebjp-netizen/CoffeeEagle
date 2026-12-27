@@ -150,7 +150,7 @@ public sealed partial class BookshelfPage
     {
         var span = _state.GridSpan;
         var side = Math.Floor((_galleryWidth - (span - 1) * GallerySpacing) / span);
-        var image = new Image { Aspect = Aspect.AspectFill };
+        var image = new PreviewImage { Aspect = Aspect.AspectFill };
         var badgeIcon = new Image { WidthRequest = 16, HeightRequest = 16 };
         var badge = ReaderUi.Panel(badgeIcon, Color.FromArgb("#B309111F"), 12);
         badge.Padding = 4;
@@ -180,14 +180,16 @@ public sealed partial class BookshelfPage
         {
             if (stack.BindingContext is not EagleAsset asset)
             {
-                image.Source = null;
+                image.ShowShelf(null, Aspect.AspectFill);
                 return;
             }
 
             var audio = asset.MediaKind == EagleAssetMediaKind.Audio;
             var thumb = _imageSources.CreateThumbnailSource(asset);
-            image.Source = thumb ?? (audio ? "ce_wave.png" : "ce_library.png");
-            image.Aspect = thumb is not null || audio ? Aspect.AspectFill : Aspect.Center;
+            var video = asset.MediaKind == EagleAssetMediaKind.Video;
+            image.ShowShelf(thumb ?? (audio ? "ce_wave.png" : video ? "ce_video.png" : "ce_library.png"),
+                thumb is not null || audio ? Aspect.AspectFill : Aspect.Center,
+                video && thumb is null ? () => _imageSources.FindLocalArtwork(asset) : null);
             badge.IsVisible = asset.MediaKind == EagleAssetMediaKind.Video || (audio && thumb is not null);
             badgeIcon.Source = audio ? "ce_audio.png" : "ce_video.png";
             title.Text = string.IsNullOrWhiteSpace(asset.Name) ? asset.FileName : asset.Name;

@@ -30,15 +30,27 @@ internal sealed record FilterChoice(string Key, string Name, string Parent = "")
 internal sealed record FilterRow(FilterChoice Choice, bool Selected, PreviewGroup Group);
 internal sealed record FilterPreview(IReadOnlyList<FilterRow> Rows, PreviewGroup Result, string FolderName);
 
-internal static class PreviewArtwork
+// A file-backed picture, a small copy of already displayed artwork, or an
+// instruction to decode a local movie only once its tile is on screen.
+internal sealed record PreviewArtwork(string Source, bool VideoFrame = false, byte[]? Content = null)
 {
-    public static string? Resolve(EagleAsset asset, Func<string, string?> localPath)
+    public static PreviewArtwork? Resolve(EagleAsset asset, Func<string, string?> localPath,
+        Func<string, byte[]?>? displayed = null)
     {
-        if (!string.IsNullOrWhiteSpace(asset.ThumbnailUri)
-            && (asset.MediaKind == EagleAssetMediaKind.Image || asset.ThumbnailUri != asset.FileUri)
-            && localPath(asset.ThumbnailUri) is { } thumbnail) return thumbnail;
-        if (asset.MediaKind == EagleAssetMediaKind.Image && asset.FileUri != asset.ThumbnailUri
-            && !string.IsNullOrWhiteSpace(asset.FileUri)) return localPath(asset.FileUri);
+        PreviewArtwork? Picture(string uri)
+        {
+            if (localPath(uri) is { } path) return new(path);
+            return displayed?.Invoke(uri) is { } bytes ? new(uri, Content: bytes) : null;
+        }
+
+        var image = asset.MediaKind == EagleAssetMediaKind.Image;
+        var distinct = asset.FileUri != asset.ThumbnailUri;
+        if (!string.IsNullOrWhiteSpace(asset.ThumbnailUri) && (image || distinct)
+            && Picture(asset.ThumbnailUri) is { } thumbnail) return thumbnail;
+        if (!distinct || string.IsNullOrWhiteSpace(asset.FileUri)) return null;
+        if (image) return Picture(asset.FileUri);
+        if (asset.MediaKind == EagleAssetMediaKind.Video && localPath(asset.FileUri) is { } movie)
+            return new(movie, VideoFrame: true);
         return null;
     }
 }
@@ -46,10 +58,10 @@ internal static class PreviewArtwork
 internal sealed class PreviewGroup(int limit)
 {
     public int Count { get; private set; }
-    public List<string> Samples { get; } = [];
+    public List<PreviewArtwork> Samples { get; } = [];
     private int _localCount;
 
-    public void Add(EagleAsset asset, Func<EagleAsset, string?> localPath)
+    public void Add(EagleAsset asset, Func<EagleAsset, PreviewArtwork?> localPath)
     {
         Count++;
         if (_localCount == limit) return;
@@ -62,12 +74,12 @@ internal sealed class PreviewGroup(int limit)
         }
         else if (Samples.Count < limit)
         {
-            Samples.Add(asset.MediaKind switch
+            Samples.Add(new PreviewArtwork(asset.MediaKind switch
             {
                 EagleAssetMediaKind.Audio => "ce_wave.png",
                 EagleAssetMediaKind.Video => "ce_video.png",
                 _ => "ce_library.png"
-            });
+            }));
         }
     }
 }
@@ -141,7 +153,7 @@ internal sealed class GalleryFilter
             .Select(e => e.Asset);
 
     public FilterPreview Preview(GallerySelection selection, string search, bool showTags,
-        Func<EagleAsset, string?> localPath, CancellationToken token = default)
+        Func<EagleAsset, PreviewArtwork?> localPath, CancellationToken token = default)
     {
         var choices = showTags ? _tags : _folders;
         var comparer = showTags ? TagComparer : FolderComparer;

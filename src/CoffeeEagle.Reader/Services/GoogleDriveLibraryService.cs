@@ -157,18 +157,9 @@ public sealed partial class GoogleDriveLibraryService
             throw new InvalidOperationException("Google DriveのファイルIDを取得できませんでした。");
         }
 
-        var fileName = ExtractFileName(uri);
-        var extension = Path.GetExtension(fileName);
-        if (string.IsNullOrWhiteSpace(extension))
-        {
-            extension = ".bin";
-        }
-
-        var cacheDirectory = Path.Combine(FileSystem.CacheDirectory, "drive-files");
+        var path = BrowsingPath(uri, fileId, revision);
+        var cacheDirectory = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(cacheDirectory);
-        var normalizedExtension = extension.ToLowerInvariant();
-        var revisionKey = PhoneFileCacheStore.Hash(revision)[..24];
-        var path = Path.Combine(cacheDirectory, $"{fileId}-{revisionKey}{normalizedExtension}");
         var gate = BrowsingCacheLocks.GetOrAdd(fileId, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
         try
@@ -214,6 +205,27 @@ public sealed partial class GoogleDriveLibraryService
         }
     }
 
+
+    // This probe must never create, download, prune, or refresh a token. The
+    // browsing copy is disposable and does not count as a saved phone file.
+    internal static string? FindBrowsingCopy(EagleAsset asset, string uri)
+    {
+        var fileId = ExtractFileId(uri);
+        if (fileId.Length == 0 || fileId.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))) return null;
+        var path = BrowsingPath(uri, fileId, PhoneFileCacheKey.RevisionFor(asset, uri));
+        var expected = string.Equals(asset.FileUri, uri, StringComparison.OrdinalIgnoreCase)
+            ? asset.SizeBytes : asset.ThumbnailSizeBytes;
+        var info = new FileInfo(path);
+        return info.Exists && info.Length > 0 && (expected <= 0 || expected == info.Length) ? path : null;
+    }
+
+    private static string BrowsingPath(string uri, string fileId, string revision)
+    {
+        var extension = Path.GetExtension(ExtractFileName(uri));
+        var suffix = string.IsNullOrWhiteSpace(extension) ? ".bin" : extension.ToLowerInvariant();
+        var key = PhoneFileCacheStore.Hash(revision)[..24];
+        return Path.Combine(FileSystem.CacheDirectory, "drive-files", $"{fileId}-{key}{suffix}");
+    }
 
     private static void RemoveOlderBrowsingCacheFiles(string cacheDirectory, string fileId, string currentPath)
     {

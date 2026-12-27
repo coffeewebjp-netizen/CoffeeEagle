@@ -26,14 +26,14 @@ internal static class GalleryFilterTests
         var index = new GalleryFilter(library);
         const string search = "sun #la";
         var chosen = new GallerySelection("p", ["R"]);
-        static string Local(EagleAsset item) => item.Id;
+        static PreviewArtwork Local(EagleAsset item) => new(item.Id);
         static PreviewGroup Group(FilterPreview preview, string key) =>
             preview.Rows.Single(r => r.Choice.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Group;
 
         await test("folder preview replaces the folder while respecting search, tags, ancestry and multi-membership", () =>
         {
             var preview = index.Preview(chosen, search, false, Local);
-            check(preview.Result.Samples.SequenceEqual(["a"]), "wrong final preview");
+            check(preview.Result.Samples.Select(p => p.Source).SequenceEqual(["a"]), "wrong final preview");
             check(Group(preview, GalleryFilter.All).Count == 2 && Group(preview, GalleryFilter.Unfiled).Count == 1,
                 "all/unfiled leaked a nonmatching item");
             check(Group(preview, "P").Count == 1 && Group(preview, "sub").Count == 1 &&
@@ -52,7 +52,7 @@ internal static class GalleryFilterTests
             var tags = parent.ToggleTag("lake").ToggleTag("R");
             var narrowed = index.Preview(tags, search, true, Local);
             check(narrowed.Rows.Count(r => r.Selected) == 2 && Group(narrowed, "Blue").Count == 0, "AND count");
-            check(narrowed.Result.Samples.SequenceEqual(["a"]), "exact tag also matched Lakefront");
+            check(narrowed.Result.Samples.Select(p => p.Source).SequenceEqual(["a"]), "exact tag also matched Lakefront");
             check(tags.ToggleTag("LAKE").Tags.SequenceEqual(["R"]), "tag toggle duplicated value");
             return Task.CompletedTask;
         });
@@ -109,26 +109,34 @@ internal static class GalleryFilterTests
             };
             var calls = 0;
             var preview = new GalleryFilter(data).Preview(GallerySelection.Empty, "", true,
-                a => { calls++; return int.Parse(a.Id) < 4 ? null : a.Id; });
-            check(Group(preview, "all").Samples.SequenceEqual(["4", "5", "6"]), "local art hidden by early cache misses");
-            check(preview.Result.Count == 25 && preview.Result.Samples.SequenceEqual(["4", "5", "6", "7", "8"]),
+                a => { calls++; return int.Parse(a.Id) < 4 ? null : Local(a); });
+            check(Group(preview, "all").Samples.Select(p => p.Source).SequenceEqual(["4", "5", "6"]), "local art hidden by early cache misses");
+            check(preview.Result.Count == 25 && preview.Result.Samples.Select(p => p.Source).SequenceEqual(["4", "5", "6", "7", "8"]),
                 "result strip cap or count");
             check(calls < data.Assets.Count, "probes did not stop after filling samples");
             var paths = new List<string>();
             string? Lookup(string uri) { paths.Add(uri); return uri == "thumb" ? null : uri; }
             var asset = new EagleAsset { FileUri = "full", ThumbnailUri = "thumb" };
-            check(PreviewArtwork.Resolve(asset, Lookup) == "full" && paths.SequenceEqual(["thumb", "full"]), "image fallback");
+            check(PreviewArtwork.Resolve(asset, Lookup) is { Source: "full", VideoFrame: false } && paths.SequenceEqual(["thumb", "full"]), "image fallback");
             foreach (var kind in new[] { EagleAssetMediaKind.Video, EagleAssetMediaKind.Audio })
             {
                 paths.Clear();
                 asset.MediaKind = kind;
-                check(PreviewArtwork.Resolve(asset, Lookup) is null && paths.SequenceEqual(["thumb"]), "playback bytes requested");
+                var art = PreviewArtwork.Resolve(asset, Lookup);
+                if (kind == EagleAssetMediaKind.Video)
+                    check(art is { Source: "full", VideoFrame: true } && paths.SequenceEqual(["thumb", "full"]),
+                        "a cached movie should be queued for decoding, never passed to an image decoder");
+                else
+                    check(art is null && paths.SequenceEqual(["thumb"]), "audio payload requested");
+                paths.Clear();
                 asset.ThumbnailUri = "full";
-                check(PreviewArtwork.Resolve(asset, Lookup) is null && paths.Count == 1, "media URI was used as art");
+                check(PreviewArtwork.Resolve(asset, Lookup) is null && paths.Count == 0, "legacy media URI used as art");
                 asset.ThumbnailUri = "thumb";
             }
             return Task.CompletedTask;
         });
+
+        await LocalPreviewTests.RunAsync(test, check);
 
         await test("empty and cyclic folders stay navigable and cancelled previews stop", () =>
         {

@@ -7,6 +7,12 @@
 - チェックは次回の自動保存対象です。チェックを外しても既存のコピーは残ります。再接続後の更新で、未保存、長さの不一致、更新日時・URI などの変更がある対象ファイルを取得します。同期結果の「保存」「再利用」は本体とサムネイルを別のファイルとして数えます。「詳細」で失敗、除外、歌詞の結果を確認できます。
 - 端末移行、アプリのデータ消去やアンインストールでは本体の再取得が必要になります。接続復旧のためのデータ消去は不要です。
 
+## 絞り込みのサムネイル
+
+フォルダ・タグの候補と結果は、端末キャッシュと本棚での閲覧時に取得済みの画像を照合します。Drive の一時保存は現在の版とサイズが一致するファイルを参照するだけです。Android のドキュメント経由で本棚に読み込んだ画像は、読み取りが完了した小さなものをメモリに保持します（1枚2 MiB、合計8 MiBまで）。絞り込みのためにプロバイダーを開き直したり、一時保存分を「保存済み」に加えたりはしません。
+
+動画の表紙がない場合、端末にある現在の版の動画から表示時に静止画を取り出します。処理は1本ずつで、メモリに残す静止画は合計4 MiBまでです。キャッシュの消去や形式非対応で画像を取得できないときはアイコンを使います。元の動画や EAGLE ライブラリは変更しません。
+
 ## Storage and synchronization
 
 After the user starts a library update in the foreground and its index is saved successfully, the Reader keeps an app-private copy of every eligible indexed file in that EAGLE library. It covers indexed primary files and thumbnails for image, audio, and video entries, including files hidden by the current folder, tag, or search filter. It does not run a background index/update. Lyrics are not EAGLE index assets; matching LRC siblings are cached separately as a bounded 64 KiB sidecar.

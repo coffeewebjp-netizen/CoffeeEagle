@@ -10,8 +10,8 @@ internal sealed class GalleryFilterView : ContentView
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly GalleryFilter _filter;
     private readonly string _shelfSearch;
-    private readonly PhoneFileCacheService _cache;
-    private readonly Dictionary<EagleAsset, string?> _paths = [];
+    private readonly EagleImageSourceService _images;
+    private readonly Dictionary<EagleAsset, PreviewArtwork> _artwork = [];
     private readonly Button _folders = Tab("フォルダ", "ce_folder.png");
     private readonly Button _tags = Tab("タグ", "ce_tag.png");
     private readonly Button _apply = ReaderUi.Action("集計中…", primary: true);
@@ -44,12 +44,12 @@ internal sealed class GalleryFilterView : ContentView
     public Task<GallerySelection?> Completion => _completion.Task;
 
     public GalleryFilterView(GalleryFilter filter, GallerySelection initial, string shelfSearch,
-        bool showTags, PhoneFileCacheService cache)
+        bool showTags, EagleImageSourceService images)
     {
         _filter = filter;
         _shelfSearch = shelfSearch;
         _draft = initial;
-        _cache = cache;
+        _images = images;
         _showTags = showTags;
         _apply.IsEnabled = _clear.IsEnabled = false;
         _list.ItemTemplate = new DataTemplate(CreateOptionView);
@@ -191,7 +191,7 @@ internal sealed class GalleryFilterView : ContentView
         var token = _lifetime.Token;
         try
         {
-            var preview = await Task.Run(() => _filter.Preview(_draft, _shelfSearch, _showTags, LocalPath, token), token);
+            var preview = await Task.Run(() => _filter.Preview(_draft, _shelfSearch, _showTags, LocalArtwork, token), token);
             if (token.IsCancellationRequested) return;
             // Keep the same items and scroll position when counts change.
             if (_options.Count == preview.Rows.Count &&
@@ -234,21 +234,14 @@ internal sealed class GalleryFilterView : ContentView
         }
     }
 
-    // Never resolve a missing preview through a provider. Cache both hits and
-    // misses for this sheet only, so the next opening reflects later downloads.
-    private string? LocalPath(EagleAsset asset)
+    // Cache local hits for this sheet. A shelf read can still complete while
+    // it is open, so misses are checked again on the next choice.
+    private PreviewArtwork? LocalArtwork(EagleAsset asset)
     {
-        if (_paths.TryGetValue(asset, out var path)) return path;
-        try
-        {
-            path = PreviewArtwork.Resolve(asset, uri =>
-                _cache.TryGetCachedPath(asset, uri, out var cached) ? cached : null);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or UriFormatException)
-        {
-            path = null;
-        }
-        return _paths[asset] = path;
+        if (_artwork.TryGetValue(asset, out var hit)) return hit;
+        var artwork = _images.FindLocalArtwork(asset);
+        if (artwork is not null) _artwork[asset] = artwork;
+        return artwork;
     }
 
     private void FilterOptions()
@@ -336,18 +329,18 @@ internal sealed class GalleryFilterView : ContentView
 
     private sealed class SampleStrip : Grid
     {
-        private readonly Image[] _images;
+        private readonly PreviewImage[] _images;
 
         public SampleStrip(int length, int size)
         {
             ColumnSpacing = 4;
             HeightRequest = size;
             VerticalOptions = LayoutOptions.Center;
-            _images = new Image[length];
+            _images = new PreviewImage[length];
             for (var i = 0; i < length; i++)
             {
                 ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-                var image = _images[i] = new Image();
+                var image = _images[i] = new PreviewImage();
                 var tile = ReaderUi.Panel(image, ReaderUi.Raised, size > 40 ? 12 : 9);
                 tile.MaximumWidthRequest = size + 6;
                 tile.IsVisible = false;
@@ -359,12 +352,9 @@ internal sealed class GalleryFilterView : ContentView
         {
             for (var i = 0; i < _images.Length; i++)
             {
-                var image = _images[i];
-                var icon = i < group.Samples.Count ? group.Samples[i] : null;
-                image.Aspect = icon is "ce_library.png" or "ce_video.png" ? Aspect.Center : Aspect.AspectFill;
-                if ((image.Source as FileImageSource)?.File != icon)
-                    image.Source = icon is null ? null : ImageSource.FromFile(icon);
-                ((Border)Children[i]).IsVisible = icon is not null;
+                var picture = i < group.Samples.Count ? group.Samples[i] : null;
+                _images[i].Show(picture);
+                ((Border)Children[i]).IsVisible = picture is not null;
             }
         }
     }

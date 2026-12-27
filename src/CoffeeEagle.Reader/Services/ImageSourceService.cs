@@ -1,9 +1,11 @@
 ﻿using CoffeeEagle.Reader.Models;
+using CoffeeEagle.Reader.Pages;
 
 namespace CoffeeEagle.Reader.Services;
 
 public sealed class EagleImageSourceService
 {
+    private readonly PreviewCache _displayed = new(8 * 1024 * 1024);
     private readonly AndroidDocumentTreeService _documents;
     private readonly GoogleDriveLibraryService _drive;
     private readonly PhoneFileCacheService _phoneCache;
@@ -23,8 +25,23 @@ public sealed class EagleImageSourceService
         var uri = asset.MediaKind == EagleAssetMediaKind.Image
             ? asset.ThumbnailUri ?? asset.FileUri
             : asset.ThumbnailUri;
-        return CreateContentSource(asset, uri);
+        if (asset.MediaKind == EagleAssetMediaKind.Video && uri == asset.FileUri) return null;
+        return CreateContentSource(asset, uri, thumbnail: true);
     }
+
+    internal PreviewArtwork? FindLocalArtwork(EagleAsset asset) => PreviewArtwork.Resolve(asset, uri =>
+    {
+        try
+        {
+            if (_phoneCache.TryGetCachedPath(asset, uri, out var saved)) return saved;
+            return GoogleDriveLibraryService.FindBrowsingCopy(asset, uri);
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or UriFormatException)
+        {
+            // Android can reclaim temporary browsing files at any time.
+            return null;
+        }
+    }, uri => _displayed.Find(PhoneFileCacheKey.RevisionFor(asset, uri)));
 
     // Opening the player must not fetch extra artwork from Drive when offline.
     public ImageSource? CreateCachedArtwork(EagleAsset asset)
@@ -132,7 +149,7 @@ public sealed class EagleImageSourceService
         };
     }
 
-    private ImageSource? CreateContentSource(EagleAsset asset, string? uri)
+    private ImageSource? CreateContentSource(EagleAsset asset, string? uri, bool thumbnail = false)
     {
         if (string.IsNullOrWhiteSpace(uri))
         {
@@ -144,9 +161,15 @@ public sealed class EagleImageSourceService
             try
             {
                 if (_phoneCache.TryGetCachedPath(asset, uri, out var cachedPath)) return File.OpenRead(cachedPath);
-                return GoogleDriveLibraryService.IsDriveFileUri(uri)
-                    ? _drive.OpenRead(uri, PhoneFileCacheService.RevisionFor(asset, uri))
-                    : _documents.OpenRead(uri);
+                if (GoogleDriveLibraryService.IsDriveFileUri(uri))
+                    return _drive.OpenRead(uri, PhoneFileCacheService.RevisionFor(asset, uri));
+
+                var stream = _documents.OpenRead(uri);
+                if (!thumbnail) return stream;
+                // A document provider may itself be cloud-backed. Observe only
+                // the normal shelf read, never reopen it for the picker.
+                var key = PhoneFileCacheKey.RevisionFor(asset, uri);
+                return new ShelfThumbnailStream(stream, bytes => _displayed.Remember(key, bytes));
             }
             catch
             {

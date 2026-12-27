@@ -65,7 +65,7 @@ public sealed partial class BookshelfPage
         }
         _searchBar.Unfocus();
         var original = GallerySelection.From(_state);
-        var popup = new GalleryFilterView(filter, original, _state.SearchText, showTags, _phoneCache);
+        var popup = new GalleryFilterView(filter, original, _state.SearchText, showTags, _imageSources);
         var selection = await ShowBottomSheetAsync(popup, popup.Completion, popup.Cancel);
         if (selection is null || _activeLibrary != filter.Library) return;
 

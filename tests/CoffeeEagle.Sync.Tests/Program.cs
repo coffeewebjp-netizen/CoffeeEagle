@@ -137,6 +137,7 @@ await Test("filename-only metadata keeps a missing video retryable", async () =>
 });
 await LyricsSyncTests.RunAsync(Test);
 await PhoneFileCacheTests.RunAsync(Test, Check);
+await GalleryFilterTests.RunAsync(Test, Check);
 Console.WriteLine($"{passed}/{passed} checks passed");
 
 sealed class DriveFixture : HttpMessageHandler

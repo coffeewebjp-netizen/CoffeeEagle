@@ -6,9 +6,10 @@ namespace CoffeeEagle.Reader.Pages;
 public sealed partial class BookshelfPage : ContentPage
 {
 
-    private const string AllFoldersId = "__all__";
+    private const string AllFoldersId = GalleryFilter.All;
 
-    private const string UnfiledFoldersId = "__unfiled__";
+    private const string UnfiledFoldersId = GalleryFilter.Unfiled;
+    private GalleryFilter? _galleryFilter;
 
     private const string RemoveLibraryPrefix = "__remove_library__:";
 
@@ -209,8 +210,8 @@ public sealed partial class BookshelfPage : ContentPage
         _emptyActions = CreateEmptyActions();
         _libraryButton.Clicked += async (_, _) => await ShowLibraryMenuAsync();
         _phoneCacheButton.Clicked += async (_, _) => await ShowPhoneCachePreferencesAsync();
-        _folderButton.Clicked += async (_, _) => await ShowFolderMenuAsync();
-        _tagButton.Clicked += async (_, _) => await ShowTagMenuAsync();
+        _folderButton.Clicked += async (_, _) => await ShowFiltersAsync(showTags: false);
+        _tagButton.Clicked += async (_, _) => await ShowFiltersAsync(showTags: true);
         _densityButton.Clicked += async (_, _) => await CycleDensityAsync();
         _refreshButton.Clicked += async (_, _) => await RefreshActiveLibraryAsync();
         _googleDriveSelectButton.Clicked += async (_, _) => await AddGoogleDriveApiLibraryAsync();
@@ -303,93 +304,14 @@ public sealed partial class BookshelfPage : ContentPage
     private void RefreshVisibleAssets()
     {
         _visibleAssets.Clear();
-        if (_activeLibrary is not null)
-        {
-            _visibleAssets.AddRange(_activeLibrary.Assets.Where(MatchesFilters));
-        }
+        if (_galleryFilter?.Library != _activeLibrary)
+            _galleryFilter = _activeLibrary is null ? null : new GalleryFilter(_activeLibrary);
+        if (_galleryFilter is not null)
+            _visibleAssets.AddRange(_galleryFilter.Results(GallerySelection.From(_state), _state.SearchText));
 
         _assetsView.ItemsSource = null;
         _assetsView.ItemsSource = _visibleAssets;
         UpdateHeaderText();
-    }
-
-
-    private bool MatchesSelectedFolder(EagleAsset asset, string folderId)
-    {
-        if (folderId == UnfiledFoldersId)
-        {
-            return asset.FolderIds.Count == 0;
-        }
-
-        if (_activeLibrary is null)
-        {
-            return true;
-        }
-
-        return asset.FolderIds.Any(assetFolderId => IsFolderOrDescendant(_activeLibrary, assetFolderId, folderId));
-    }
-
-
-    private static bool IsFolderOrDescendant(EagleLibrary library, string folderId, string ancestorFolderId)
-    {
-        if (string.Equals(folderId, ancestorFolderId, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        var foldersById = library.Folders.ToDictionary(folder => folder.Id, StringComparer.OrdinalIgnoreCase);
-        var currentId = folderId;
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        while (foldersById.TryGetValue(currentId, out var folder)
-            && !string.IsNullOrWhiteSpace(folder.ParentId)
-            && visited.Add(currentId))
-        {
-            if (string.Equals(folder.ParentId, ancestorFolderId, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            currentId = folder.ParentId;
-        }
-
-        return false;
-    }
-
-    private bool MatchesFilters(EagleAsset asset)
-    {
-        var folderId = _state.SelectedFolderId;
-        if (!string.IsNullOrWhiteSpace(folderId)
-            && folderId != AllFoldersId
-            && !MatchesSelectedFolder(asset, folderId))
-        {
-            return false;
-        }
-
-        if (_state.SelectedTags.Count > 0
-            && !_state.SelectedTags.All(selectedTag => asset.Tags.Any(tag => string.Equals(tag, selectedTag, StringComparison.CurrentCultureIgnoreCase))))
-        {
-            return false;
-        }
-
-        var terms = (_state.SearchText ?? string.Empty)
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var term in terms)
-        {
-            if (term.StartsWith('#'))
-            {
-                var tagTerm = term[1..];
-                if (!asset.Tags.Any(tag => tag.Contains(tagTerm, StringComparison.CurrentCultureIgnoreCase)))
-                {
-                    return false;
-                }
-            }
-            else if (!asset.SearchBlob.Contains(term, StringComparison.CurrentCultureIgnoreCase))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
 
@@ -480,7 +402,7 @@ public sealed partial class BookshelfPage : ContentPage
         _phoneCacheButton.IsEnabled = !_isBusy && library is not null;
         _folderButton.Text = ResolveSelectedFolderName();
         _tagButton.Text = _state.SelectedTags.Count == 0 ? "タグ" : $"タグ {_state.SelectedTags.Count}";
-        ReaderUi.SetSelected(_folderButton, !IsSelectedFolder(AllFoldersId));
+        ReaderUi.SetSelected(_folderButton, !string.IsNullOrWhiteSpace(_state.SelectedFolderId) && _state.SelectedFolderId != AllFoldersId);
         ReaderUi.SetSelected(_tagButton, _state.SelectedTags.Count > 0);
         _densityButton.BackgroundColor = Colors.Transparent;
         _emptyActions.IsVisible = _visibleAssets.Count == 0;

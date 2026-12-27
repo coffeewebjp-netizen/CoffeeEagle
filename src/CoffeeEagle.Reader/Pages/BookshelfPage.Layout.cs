@@ -1,6 +1,4 @@
 using CoffeeEagle.Reader.Models;
-using CoffeeEagle.Reader.Services;
-using Microsoft.Maui.Controls.Shapes;
 
 namespace CoffeeEagle.Reader.Pages;
 
@@ -9,91 +7,94 @@ public sealed partial class BookshelfPage
 
     private View CreateLayout()
     {
+        var logo = ReaderUi.Panel(new Image { Source = "icon.png", Aspect = Aspect.AspectFill }, ReaderUi.Surface, 14);
+        logo.WidthRequest = logo.HeightRequest = 44;
+        logo.VerticalOptions = LayoutOptions.Center;
+        var heading = new VerticalStackLayout
+        {
+            Spacing = 2, VerticalOptions = LayoutOptions.Center,
+            Children = { _titleLabel, _summaryLabel }
+        };
+        var showInfo = new TapGestureRecognizer();
+        showInfo.Tapped += async (_, _) =>
+        {
+            if (_activeLibrary is not { } library) return;
+            await DisplayAlertAsync(library.Name,
+                $"{library.SourceLabel}  ·  {library.IndexedAt.ToLocalTime():yyyy/M/d HH:mm}\n{MediaCounts(library)}\n\n{library.IndexMessage}", "閉じる");
+        };
+        heading.GestureRecognizers.Add(showInfo);
+        SemanticProperties.SetHint(heading, "ライブラリの詳細を表示");
         var topBar = new Grid
         {
-            Padding = new Thickness(14, 12, 14, 6),
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Auto)
-            },
-            ColumnSpacing = 8,
-            Children = { _titleLabel, _busyIndicator, _refreshButton }
+            Padding = new Thickness(16, 10, 16, 12),
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) },
+            ColumnSpacing = 8
         };
-        Grid.SetColumn(_busyIndicator, 1);
-        Grid.SetColumn(_refreshButton, 2);
+        topBar.Add(logo);
+        topBar.Add(heading, 1);
+        topBar.Add(_busyIndicator, 2);
+        topBar.Add(_refreshButton, 3);
 
-        var controls = new Grid
+        var filters = new Grid
         {
-            Padding = new Thickness(14, 4, 14, 8),
-            RowDefinitions =
-            {
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto)
-            },
-            RowSpacing = 8
+            Padding = new Thickness(16, 0, 12, 12),
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) },
+            ColumnSpacing = 6
         };
+        filters.Add(_folderButton);
+        filters.Add(_tagButton, 1);
+        filters.Add(_densityButton, 2);
 
-        var actionGrid = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto)
-            },
-            ColumnSpacing = 8,
-            Children = { _libraryButton, _folderButton, _tagButton, _densityButton }
-        };
-        Grid.SetColumn(_folderButton, 1);
-        Grid.SetColumn(_tagButton, 2);
-        Grid.SetColumn(_densityButton, 3);
+        var search = ReaderUi.SearchField(_searchBar);
+        _controls.RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto)];
+        _controls.Add(search);
+        _controls.Add(filters, 0, 1);
 
-        controls.Children.Add(actionGrid);
-        controls.Children.Add(_searchBar);
-        controls.Children.Add(_summaryLabel);
-        controls.Children.Add(_syncStatusPanel);
-        var toolsRow = new Grid
+        _assetsView.Margin = new Thickness(12, 0);
+        _assetsView.VerticalScrollBarVisibility = ScrollBarVisibility.Never;
+        var gallery = new Grid { Children = { _assetsView, _emptyActions } };
+        var navigation = new Grid
         {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
-            ColumnSpacing = 8,
-            Children = { _offlineAudioButton, _phoneCacheButton }
+            BackgroundColor = ReaderUi.Surface,
+            Padding = new Thickness(6, 6, 6, 8),
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star), new(GridLength.Star) }
         };
-        Grid.SetColumn(_phoneCacheButton, 1);
-        controls.Children.Add(toolsRow);
-        Grid.SetRow(_searchBar, 1);
-        Grid.SetRow(_summaryLabel, 2);
-        Grid.SetRow(_syncStatusPanel, 3);
-        Grid.SetRow(toolsRow, 4);
+        navigation.Add(_libraryButton);
+        navigation.Add(_phoneCacheButton, 1);
+        navigation.Add(_offlineAudioButton, 2);
 
-        var listLayer = new Grid
+        SizeChanged += (_, _) =>
         {
-            Children = { _assetsView, _emptyActions }
+            var compact = Height < 420;
+            var wide = Width >= 520 && Height < 540;
+            topBar.Padding = compact ? new Thickness(12, 2) : new Thickness(16, 10, 16, 12);
+            navigation.IsVisible = !compact || !_searchBar.IsFocused;
+            if (wide == (_controls.ColumnDefinitions.Count == 2)) return;
+            _controls.ColumnDefinitions = wide ? [new(GridLength.Star), new(284)] : [new(GridLength.Star)];
+            Grid.SetColumn(filters, wide ? 1 : 0);
+            Grid.SetRow(filters, wide ? 0 : 1);
         };
+        _searchBar.Focused += (_, _) => navigation.IsVisible = Height >= 420;
+        _searchBar.Unfocused += (_, _) => navigation.IsVisible = true;
 
         _startupLayer.Children.Add(_startupIcon);
-
         var root = new Grid
         {
             RowDefinitions =
             {
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Star)
-            },
-            Children = { topBar, controls, listLayer, _startupLayer }
+                new(GridLength.Auto), new(GridLength.Auto),
+                new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto)
+            }
         };
-        Grid.SetRow(controls, 1);
-        Grid.SetRow(listLayer, 2);
-        Grid.SetRowSpan(_startupLayer, 3);
+        root.Add(topBar);
+        root.Add(_controls, 0, 1);
+        root.Add(gallery, 0, 2);
+        root.Add(_syncStatusPanel, 0, 3);
+        root.Add(navigation, 0, 4);
+        root.Add(_startupLayer);
+        Grid.SetRowSpan(_startupLayer, root.RowDefinitions.Count);
         return root;
     }
-
 
     private async Task PlayStartupAnimationAsync()
     {
@@ -109,9 +110,7 @@ public sealed partial class BookshelfPage
         _startupIcon.Opacity = 0;
         _startupIcon.Scale = 0.9;
 
-        await Task.Delay(220);
-        await _startupIcon.FadeToAsync(1, 520, Easing.CubicOut);
-        await Task.Delay(120);
+        await _startupIcon.FadeToAsync(1, 200, Easing.CubicOut);
         await RunStartupExitAnimationAsync();
         _startupLayer.IsVisible = false;
         _startupLayer.InputTransparent = true;
@@ -125,7 +124,7 @@ public sealed partial class BookshelfPage
         animation.Add(0, 1, new Animation(
             value => _startupIcon.Scale = value,
             0.9,
-            5.6,
+            1.4,
             Easing.CubicIn));
         animation.Add(0, 1, new Animation(
             value => _startupIcon.Opacity = value,
@@ -141,7 +140,7 @@ public sealed partial class BookshelfPage
             this,
             "StartupExit",
             rate: 16,
-            length: 1280,
+            length: 280,
             finished: (_, _) => completed.TrySetResult());
         return completed.Task;
     }
@@ -149,155 +148,86 @@ public sealed partial class BookshelfPage
 
     private View CreateAssetCard()
     {
-        var image = new Image
-        {
-            Aspect = Aspect.AspectFill,
-            BackgroundColor = Color.FromArgb("#171D25"),
-            HeightRequest = 112
-        };
-
+        var span = _state.GridSpan;
+        var side = Math.Floor((_galleryWidth - (span - 1) * GallerySpacing) / span);
+        var image = new Image { Aspect = Aspect.AspectFill };
+        var badgeIcon = new Image { WidthRequest = 16, HeightRequest = 16 };
+        var badge = ReaderUi.Panel(badgeIcon, Color.FromArgb("#B309111F"), 12);
+        badge.Padding = 4;
+        badge.Margin = 6;
+        badge.VerticalOptions = LayoutOptions.End;
+        badge.HorizontalOptions = LayoutOptions.Start;
+        var thumbnail = ReaderUi.Panel(new Grid { Children = { image, badge } }, ReaderUi.Surface, span > 3 ? 9 : 14);
+        thumbnail.HeightRequest = Math.Clamp(side, 48, 300);
         var title = new Label
         {
-            FontSize = 13,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Colors.White,
-            LineBreakMode = LineBreakMode.TailTruncation,
-            MaxLines = 1
+            FontSize = span > 3 ? 11 : 13, TextColor = ReaderUi.Text, MaxLines = 1,
+            LineBreakMode = LineBreakMode.TailTruncation, Margin = new Thickness(2, 2, 2, 0)
         };
-
-        var meta = new Label
+        var stack = new VerticalStackLayout { Spacing = 3, Children = { thumbnail, title } };
+        // All cells in a given density have the same height (MeasureFirstItem).
+        Label? detail = null;
+        if (span == 2)
         {
-            FontSize = 11,
-            TextColor = Color.FromArgb("#98A4B5"),
-            LineBreakMode = LineBreakMode.TailTruncation,
-            MaxLines = 1
-        };
-
-        var tag = new Label
-        {
-            FontSize = 10,
-            TextColor = Color.FromArgb("#D6A73B"),
-            LineBreakMode = LineBreakMode.TailTruncation,
-            MaxLines = 1
-        };
-
-        var stack = new VerticalStackLayout
-        {
-            Spacing = 5,
-            Children = { image, title, meta, tag }
-        };
-
-        var card = new Border
-        {
-            Padding = new Thickness(7),
-            Margin = new Thickness(5),
-            Stroke = Color.FromArgb("#273241"),
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 8 },
-            BackgroundColor = Color.FromArgb("#12171D"),
-            Content = stack,
-            HeightRequest = GetCardHeight()
-        };
-
-        card.BindingContextChanged += (_, _) =>
-        {
-            if (card.BindingContext is not EagleAsset asset)
+            detail = new Label
             {
+                TextColor = ReaderUi.Muted, FontSize = 12, Margin = new Thickness(2, 0),
+                LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1
+            };
+            stack.Add(detail);
+        }
+        stack.BindingContextChanged += (_, _) =>
+        {
+            if (stack.BindingContext is not EagleAsset asset)
+            {
+                image.Source = null;
                 return;
             }
 
-            image.HeightRequest = GetImageHeight();
-            card.HeightRequest = GetCardHeight();
-            image.Source = _imageSources.CreateThumbnailSource(asset);
-            title.Text = asset.Name;
-            meta.Text = CreateAssetMetaText(asset);
-            tag.Text = asset.Tags.Count == 0 ? string.Empty : string.Join("  ", asset.Tags.Take(3));
+            var audio = asset.MediaKind == EagleAssetMediaKind.Audio;
+            var thumb = _imageSources.CreateThumbnailSource(asset);
+            image.Source = thumb ?? (audio ? "ce_wave.png" : "ce_library.png");
+            image.Aspect = thumb is not null || audio ? Aspect.AspectFill : Aspect.Center;
+            badge.IsVisible = asset.MediaKind == EagleAssetMediaKind.Video || (audio && thumb is not null);
+            badgeIcon.Source = audio ? "ce_audio.png" : "ce_video.png";
+            title.Text = string.IsNullOrWhiteSpace(asset.Name) ? asset.FileName : asset.Name;
+            var meta = CreateAssetMetaText(asset);
+            var tags = string.Join("  ", asset.Tags.Take(3).Select(tag => "#" + tag));
+            if (detail is not null) detail.Text = string.IsNullOrEmpty(tags) ? meta : $"{meta}  {tags}";
+            SemanticProperties.SetDescription(stack, $"{title.Text}  {asset.MediaKind}  {meta}  {tags}");
         };
-
-        return card;
+        return stack;
     }
 
-
-    private static Button CreateSheetButton(string text, Color background, Color textColor)
+    private static Button NavigationAction(string text, string icon, bool active = false)
     {
-        return new Button
-        {
-            Text = text,
-            FontSize = 13,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = textColor,
-            BackgroundColor = background,
-            BorderColor = Color.FromArgb("#2B3948"),
-            BorderWidth = 1,
-            CornerRadius = 8,
-            HeightRequest = 38,
-            Padding = new Thickness(14, 0)
-        };
+        var button = ReaderUi.Action(text, icon: icon);
+        button.ContentLayout = new Button.ButtonContentLayout(Button.ButtonContentLayout.ImagePosition.Top, 4);
+        button.BackgroundColor = Colors.Transparent;
+        button.TextColor = active ? ReaderUi.Accent : ReaderUi.Muted;
+        button.FontAttributes = active ? FontAttributes.Bold : FontAttributes.None;
+        button.FontSize = 12;
+        button.Padding = new Thickness(1, 6);
+        button.MinimumHeightRequest = 58;
+        return button;
     }
 
-
-    private VerticalStackLayout CreateEmptyActions()
+    private static Button FilterAction(string text, string icon)
     {
-        return new VerticalStackLayout
+        var button = ReaderUi.Action(text, icon: icon);
+        button.FontSize = 13;
+        button.Padding = new Thickness(10, 4);
+        return button;
+    }
+
+    private ScrollView CreateEmptyActions()
+    {
+        var content = new VerticalStackLayout
         {
-            Padding = new Thickness(28, 0),
-            Spacing = 12,
-            HorizontalOptions = LayoutOptions.Center,
+            Padding = new Thickness(20, 24), Spacing = 12, MaximumWidthRequest = 380,
             VerticalOptions = LayoutOptions.Center,
-            WidthRequest = 320,
-            Children = { _emptyLabel, _googleDriveSelectButton, _deviceFolderSelectButton }
+            Children = { _emptyTitle, _emptyLabel, _googleDriveSelectButton, _deviceFolderSelectButton }
         };
-    }
-
-
-    private static Button CreatePrimaryButton(string text)
-    {
-        return new Button
-        {
-            Text = text,
-            FontSize = 15,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Color.FromArgb("#06130F"),
-            BackgroundColor = Color.FromArgb("#21C7A8"),
-            CornerRadius = 8,
-            HeightRequest = 48,
-            Padding = new Thickness(14, 0)
-        };
-    }
-
-
-    private static Button CreateSecondaryButton(string text)
-    {
-        return new Button
-        {
-            Text = text,
-            FontSize = 14,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Color.FromArgb("#EDF5F3"),
-            BackgroundColor = Color.FromArgb("#172029"),
-            BorderColor = Color.FromArgb("#2B3948"),
-            BorderWidth = 1,
-            CornerRadius = 8,
-            HeightRequest = 46,
-            Padding = new Thickness(14, 0)
-        };
-    }
-
-    private static Button CreateHeaderButton(string text)
-    {
-        return new Button
-        {
-            Text = text,
-            FontSize = 12,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Color.FromArgb("#EDF5F3"),
-            BackgroundColor = Color.FromArgb("#172029"),
-            BorderColor = Color.FromArgb("#2B3948"),
-            BorderWidth = 1,
-            CornerRadius = 8,
-            Padding = new Thickness(10, 0),
-            HeightRequest = 38,
-            MinimumWidthRequest = 54
-        };
+        return new ScrollView { Content = content };
     }
 }

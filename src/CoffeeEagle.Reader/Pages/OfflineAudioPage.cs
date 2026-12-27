@@ -14,15 +14,16 @@ public sealed class OfflineAudioPage : ContentPage
     private readonly EagleLibraryStore _readerStore;
     private readonly VerticalStackLayout _list = new() { Spacing = 10 };
     private readonly Label _status = new() { TextColor = Colors.White, FontSize = 14 };
-    private readonly Label _usage = new() { TextColor = Color.FromArgb("#98A4B5"), FontSize = 13 };
-    private readonly Label _selectionSummary = new() { TextColor = Color.FromArgb("#21C7A8"), FontSize = 13 };
+    private readonly Label _usage = new() { TextColor = ReaderUi.Muted, FontSize = 13 };
+    private readonly Label _selectionSummary = new() { TextColor = ReaderUi.Accent, FontSize = 13 };
     private readonly Dictionary<string, long> _sizes = [];
     private readonly HashSet<string> _selected = [];
-    private readonly ProgressBar _progress = new() { ProgressColor = Color.FromArgb("#21C7A8") };
+    private readonly ProgressBar _progress = new() { ProgressColor = ReaderUi.Accent };
     private readonly List<Button> _actions = [];
     private Button _cancel = null!;
     private CancellationTokenSource? _operation;
     private bool _savedMode;
+    private readonly Button _source, _saved;
     private Task _targetWrite = Task.CompletedTask;
 
     public OfflineAudioPage(OfflineAudioService offline, EagleLibrary? library, IReadOnlyList<EagleAsset> candidates,
@@ -31,10 +32,11 @@ public sealed class OfflineAudioPage : ContentPage
         _offline = offline; _library = library; _candidates = candidates.Where(OfflineAudioService.IsSupported).ToArray();
         _media = media; _readerStore = readerStore;
         Title = "音声の持ち出し";
-        BackgroundColor = Color.FromArgb("#0B0E12");
+        BackgroundColor = ReaderUi.Canvas;
+        SafeAreaEdges = SafeAreaEdges.All;
         NavigationPage.SetHasNavigationBar(this, true);
-        var source = ActionButton("今の絞り込み", async () => { _savedMode = false; await RefreshAsync(); });
-        var saved = ActionButton("スマホに保存済み", async () => { _savedMode = true; await RefreshAsync(); });
+        _source = ActionButton("今の絞り込み", async () => { _savedMode = false; await RefreshAsync(); });
+        _saved = ActionButton("スマホに保存済み", async () => { _savedMode = true; await RefreshAsync(); });
         var select = ActionButton("表示分のON / OFF", async () =>
         {
             await _targetWrite;
@@ -46,17 +48,18 @@ public sealed class OfflineAudioPage : ContentPage
         });
         var save = ActionButton("スマホだけに保存", () => RunAsync(SaveSelectedAsync, "スマホへの保存が完了しました。「スマホに保存済み」からオフラインで聴けます。"));
         var send = ActionButton("選んだ曲をWatchに保存", () => RunAsync(SendSelectedAsync, "Watchへの保存を確認しました。Watchで「受信を終了」すると音声一覧が表示されます。"));
-        send.BackgroundColor = Color.FromArgb("#21C7A8"); send.TextColor = Color.FromArgb("#0B0E12");
+        send.BackgroundColor = ReaderUi.Accent; send.TextColor = ReaderUi.Ink;
         var remove = ActionButton("スマホの保存分を削除", RemoveSelectedAsync);
-        remove.BackgroundColor = Color.FromArgb("#443039");
+        remove.BackgroundColor = ReaderUi.DangerSurface;
+        remove.TextColor = ReaderUi.Danger;
         var limit = ActionButton("スマホの保存容量を設定", ChangeLimitAsync);
         var phoneStorage = new VerticalStackLayout { IsVisible = false, Spacing = 8, Children =
         {
-            new Label { Text = "下の操作も、Watch用にチェックした曲が対象です。", TextColor = Colors.LightGray, FontSize = 13 },
+            new Label { Text = "下の操作も、Watch用にチェックした曲が対象です。", TextColor = ReaderUi.Muted, FontSize = 13 },
             save,
-            new Label { Text = "曲のデータをスマホにダウンロードします。スマホだけでオフライン再生したいときに使います。", TextColor = Colors.LightGray, FontSize = 13 },
+            new Label { Text = "曲のデータをスマホにダウンロードします。スマホだけでオフライン再生したいときに使います。", TextColor = ReaderUi.Muted, FontSize = 13 },
             remove,
-            new Label { Text = "曲のデータをスマホから削除し、空き容量を増やします。Watch・Driveの曲とチェックは残ります。", TextColor = Colors.LightGray, FontSize = 13 },
+            new Label { Text = "曲のデータをスマホから削除し、空き容量を増やします。Watch・Driveの曲とチェックは残ります。", TextColor = ReaderUi.Muted, FontSize = 13 },
             limit
         } };
         Button? manage = null;
@@ -66,32 +69,34 @@ public sealed class OfflineAudioPage : ContentPage
             manage!.Text = phoneStorage.IsVisible ? "スマホの保存を管理 ▴" : "スマホの保存を管理 ▾";
             return Task.CompletedTask;
         });
-        _cancel = new Button { Text = "中止", IsVisible = false, BackgroundColor = Color.FromArgb("#443039"), TextColor = Colors.White };
+        _cancel = ReaderUi.Action("中止");
+        _cancel.BackgroundColor = ReaderUi.DangerSurface;
+        _cancel.IsVisible = false;
         _cancel.Clicked += (_, _) => _operation?.Cancel();
         _progress.IsVisible = false;
         _status.Text = "Watchで「音声を受信」を開き、両端末を近くに置いてください。";
-        var guide = new Border
+        var tabs = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 6 };
+        tabs.Add(_source);
+        tabs.Add(_saved, 1);
+        var selection = ReaderUi.Panel(new VerticalStackLayout
         {
-            BackgroundColor = Color.FromArgb("#14251F"), Stroke = Color.FromArgb("#315449"),
-            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
-            Padding = 12,
-            Content = new VerticalStackLayout { Spacing = 8, Children =
+            Padding = 16, Spacing = 10,
+            Children =
             {
-                new Label { Text = "普段は「Watchに保存」だけでOK", TextColor = Color.FromArgb("#21C7A8"), FontSize = 14, FontAttributes = FontAttributes.Bold },
-                new Label { Text = "選んだ曲をWatchに保存\nスマホにない曲をダウンロードしてから、Watchへ送ります。", TextColor = Colors.White, FontSize = 13 },
-                new Label { Text = "スマホだけに保存\nスマホでオフライン再生したいときに使います。", TextColor = Colors.White, FontSize = 13 },
-                new Label { Text = "スマホの保存分を削除\nスマホの空き容量を増やします。Watch・Driveの曲とチェックは残ります。", TextColor = Colors.White, FontSize = 13 },
-                new Label { Text = "スマホだけの操作は、下の「スマホの保存を管理」から行えます。", TextColor = Colors.LightGray, FontSize = 12 }
-            } }
-        };
-        var header = new VerticalStackLayout { Padding = 14, Spacing = 8, Children =
+                _selectionSummary, send, _progress, _cancel, _status,
+                new Label { Text = "スマホにない曲は取得してから転送します。チェックを外しても保存済みの曲は残ります。", TextColor = ReaderUi.Muted, FontSize = 12 }
+            }
+        }, ReaderUi.Surface, 20);
+        var header = new VerticalStackLayout
         {
-            new Label { Text = "Watchに入れたい曲にチェックします。選択は記憶され、チェックを外しても保存済みの曲は消えません。動画は対象外です。", TextColor = Colors.LightGray, FontSize = 13 },
-            new HorizontalStackLayout { Spacing = 6, Children = { source, saved } }, _usage,
-            select, _selectionSummary, send,
-            guide,
-            _status, _progress, _cancel, manage, phoneStorage
-        } };
+            Padding = 16, Spacing = 12, Children =
+            {
+                tabs, _usage, selection, manage, phoneStorage,
+                new Label { Text = "スマホだけで聴く場合は「スマホの保存を管理」から保存できます。削除もスマホ内の持ち出し分だけが対象です。", TextColor = ReaderUi.Muted, FontSize = 12 },
+                select,
+                new Label { Text = "Watch に送る曲を選択  ·  選択は自動保存", TextColor = ReaderUi.Text, FontSize = 15, FontAttributes = FontAttributes.Bold }
+            }
+        };
         _list.Padding = new Thickness(14, 0, 14, 24);
         Content = new ScrollView { Content = new VerticalStackLayout { Children = { header, _list } } };
     }
@@ -111,7 +116,9 @@ public sealed class OfflineAudioPage : ContentPage
 
     private Button ActionButton(string text, Func<Task> action)
     {
-        var button = new Button { Text = text, FontSize = 13, BackgroundColor = Color.FromArgb("#20352F"), TextColor = Colors.White };
+        var button = ReaderUi.Action(text);
+        button.FontSize = 13;
+        button.Padding = new Thickness(8, 6);
         button.Clicked += async (_, _) => { try { await action(); } catch (Exception ex) { _status.Text = ex.Message; } };
         _actions.Add(button);
         return button;
@@ -120,6 +127,8 @@ public sealed class OfflineAudioPage : ContentPage
     private async Task RefreshAsync()
     {
         await _targetWrite;
+        ReaderUi.SetSelected(_source, !_savedMode);
+        ReaderUi.SetSelected(_saved, _savedMode);
         var targets = await _offline.Targets.ReadAsync();
         _selected.Clear(); _selected.UnionWith(targets);
         var snapshot = await _offline.Store.SnapshotAsync();
@@ -153,7 +162,7 @@ public sealed class OfflineAudioPage : ContentPage
 
     private void AddRow(string key, string title, string detail, OfflineTrack? track, EagleAsset? source = null)
     {
-        var check = new CheckBox { IsChecked = _selected.Contains(key), Color = Color.FromArgb("#21C7A8") };
+        var check = new CheckBox { IsChecked = _selected.Contains(key), Color = ReaderUi.Accent };
         var reverting = false;
         check.CheckedChanged += (_, e) =>
         {
@@ -175,14 +184,17 @@ public sealed class OfflineAudioPage : ContentPage
             }
         };
         var text = new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children =
-        { new Label { Text = title, TextColor = Colors.White, MaxLines = 2 }, new Label { Text = detail, TextColor = Colors.Gray, FontSize = 12 } } };
+        { new Label { Text = title, TextColor = Colors.White, MaxLines = 2 }, new Label { Text = detail, TextColor = ReaderUi.Muted, FontSize = 12 } } };
         var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 8 };
-        var tile = new Grid { WidthRequest = 60, HeightRequest = 60, BackgroundColor = Color.FromArgb("#20352F") };
-        tile.Add(new Label { Text = "♫", FontSize = 30, TextColor = Color.FromArgb("#21C7A8"), HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center });
+        var tile = new Grid { WidthRequest = 56, HeightRequest = 56 };
+        tile.Add(new Image { Source = "ce_wave.png", Aspect = Aspect.AspectFill });
         var art = track is null ? null : _offline.Store.Artwork.PathFor(track.Key, track.Revision);
         if (art is not null && File.Exists(art)) tile.Add(new Image { Source = ImageSource.FromFile(art), Aspect = Aspect.AspectFill });
         else if (source is not null && !string.IsNullOrEmpty(source.ThumbnailUri)) tile.Add(new Image { Source = _media.CreateThumbnailSource(source), Aspect = Aspect.AspectFill });
-        row.Add(check); row.Add(tile, 1); row.Add(text, 2);
+        var cover = ReaderUi.Panel(tile, ReaderUi.Raised, 12);
+        cover.VerticalOptions = LayoutOptions.Center;
+        SemanticProperties.SetDescription(check, $"{title} を選択");
+        row.Add(check); row.Add(cover, 1); row.Add(text, 2);
         if (track is not null)
         {
             var play = new TapGestureRecognizer();
@@ -195,10 +207,12 @@ public sealed class OfflineAudioPage : ContentPage
                     MediaKind = EagleAssetMediaKind.Audio, SizeBytes = track.Length };
                 await Navigation.PushAsync(new AudioPlayerPage([asset], 0, _media, _readerStore));
             };
-            tile.GestureRecognizers.Add(play);
-            text.Children.Add(new Label { Text = "サムネイルをタップして再生", TextColor = Color.FromArgb("#21C7A8"), FontSize = 11 });
+            cover.GestureRecognizers.Add(play);
+            SemanticProperties.SetDescription(cover, $"{title} を再生");
+            text.Children.Add(new Label { Text = "サムネイルをタップして再生", TextColor = ReaderUi.Accent, FontSize = 11 });
         }
-        _list.Children.Add(row);
+        row.Padding = new Thickness(2, 10, 12, 10);
+        _list.Children.Add(ReaderUi.Panel(row, ReaderUi.Surface));
     }
 
     private void UpdateSelection()

@@ -1,45 +1,61 @@
 using CoffeeEagle.Reader.Models;
 using CoffeeEagle.Reader.Services;
-using Microsoft.Maui.Controls.Shapes;
 
 namespace CoffeeEagle.Reader.Pages;
 
 public sealed partial class BookshelfPage
 {
 
+    private readonly ImageButton _dismissSync = ReaderUi.IconButton("ce_close.png", "同期結果を閉じる");
+    private readonly Button _syncDetails = ReaderUi.Action("詳細");
+    private string _syncDetailsText = string.Empty;
+
     private Border CreateSyncStatusPanel()
     {
-        var phaseRow = new Grid
+        _dismissSync.Clicked += (_, _) => _syncStatusPanel.IsVisible = false;
+        _syncDetails.Clicked += async (_, _) => await DisplayAlertAsync(
+            _syncPhaseLabel.Text, _syncDetailsText, "閉じる");
+        _syncDetails.Padding = new Thickness(8, 0);
+        _syncDetails.FontSize = 13;
+        _syncDetails.BackgroundColor = Colors.Transparent;
+        _syncDetails.TextColor = ReaderUi.Text;
+        var info = new VerticalStackLayout
         {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Auto)
-            },
-            ColumnSpacing = 8,
-            Children = { _syncPhaseLabel, _syncCancelButton, _syncPercentLabel }
+            VerticalOptions = LayoutOptions.Center, Spacing = 3,
+            Children = { _syncPhaseLabel, _syncTargetLabel, _syncProgressBar, _syncMetaLabel }
         };
-        Grid.SetColumn(_syncCancelButton, 1);
-        Grid.SetColumn(_syncPercentLabel, 2);
-
-        return new Border
+        var row = new Grid
         {
-            IsVisible = false,
-            Margin = new Thickness(0, 2, 0, 0),
-            Padding = new Thickness(11, 9),
-            Stroke = Color.FromArgb("#246A60"),
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 8 },
-            BackgroundColor = Color.FromArgb("#10201F"),
-            Content = new VerticalStackLayout
-            {
-                Spacing = 5,
-                Children = { phaseRow, _syncTargetLabel, _syncProgressBar, _syncMetaLabel }
-            }
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto) },
+            ColumnSpacing = 2
         };
+        row.Add(info);
+        row.Add(_syncPercentLabel, 1);
+        row.Add(_syncCancelButton, 2);
+        row.Add(_syncDetails, 3);
+        row.Add(_dismissSync, 4);
+        var panel = ReaderUi.Panel(row, ReaderUi.Selected);
+        panel.IsVisible = false;
+        panel.Margin = new Thickness(12, 6);
+        panel.Padding = new Thickness(14, 8, 4, 8);
+        return panel;
     }
 
+    private void ShowSyncResult(string? summary, bool warning)
+    {
+        _syncProgressBar.IsVisible = _syncPercentLabel.IsVisible = false;
+        _dismissSync.IsVisible = _syncDetails.IsVisible = true;
+        _syncTargetLabel.IsVisible = false;
+        var detail = _syncMetaLabel.Text;
+        _syncMetaLabel.Text = summary ?? detail;
+        _syncMetaLabel.TextColor = ReaderUi.Text;
+        _syncDetailsText = $"{_syncTargetLabel.Text}\n{detail}";
+        if (warning)
+        {
+            _syncStatusPanel.BackgroundColor = ReaderUi.DangerSurface;
+            _syncPhaseLabel.TextColor = ReaderUi.Danger;
+        }
+    }
 
     private IProgress<LibrarySyncProgress> CreateSyncProgressReporter()
     {
@@ -60,14 +76,16 @@ public sealed partial class BookshelfPage
         _acceptSyncProgress = true;
         _syncStartedAt = DateTimeOffset.Now;
         _syncLastUpdatedAt = _syncStartedAt;
-        _syncStatusPanel.Stroke = Color.FromArgb("#246A60");
-        _syncStatusPanel.BackgroundColor = Color.FromArgb("#10201F");
-        _syncPhaseLabel.TextColor = Color.FromArgb("#21C7A8");
+        _dismissSync.IsVisible = _syncDetails.IsVisible = false;
+        _syncTargetLabel.IsVisible = true;
+        _syncMetaLabel.TextColor = ReaderUi.Muted;
+        _syncStatusPanel.BackgroundColor = ReaderUi.Selected;
+        _syncPhaseLabel.TextColor = ReaderUi.Accent;
         _syncTargetLabel.TextColor = Colors.White;
-        _syncProgressBar.ProgressColor = Color.FromArgb("#21C7A8");
+        _syncProgressBar.ProgressColor = ReaderUi.Accent;
         _syncProgressBar.Progress = 0;
         _syncProgressBar.IsVisible = false;
-        _syncPercentLabel.TextColor = Color.FromArgb("#21C7A8");
+        _syncPercentLabel.TextColor = ReaderUi.Accent;
         _syncPercentLabel.IsVisible = false;
         _syncStatusPanel.IsVisible = true;
         UpdateSyncStatus(new LibrarySyncProgress(phase, target));
@@ -139,7 +157,7 @@ public sealed partial class BookshelfPage
     }
 
 
-    private void EndSyncStatus(string phase = "同期完了", string? detail = null)
+    private void EndSyncStatus(string phase = "同期完了", string? detail = null, string? summary = null)
     {
         _syncTimer?.Stop();
         var total = _lastSyncProgress?.Total;
@@ -151,6 +169,7 @@ public sealed partial class BookshelfPage
             completed,
             total,
             detail ?? _lastSyncProgress?.Detail));
+        ShowSyncResult(summary, incompleteCachePass);
         _acceptSyncProgress = false;
     }
 
@@ -159,14 +178,10 @@ public sealed partial class BookshelfPage
     {
         _acceptSyncProgress = false;
         _syncTimer?.Stop();
-        _syncStatusPanel.Stroke = Color.FromArgb("#8D3F48");
-        _syncStatusPanel.BackgroundColor = Color.FromArgb("#28171B");
-        _syncPhaseLabel.TextColor = Color.FromArgb("#FF8A96");
-        _syncPercentLabel.TextColor = Color.FromArgb("#FF8A96");
-        _syncProgressBar.ProgressColor = Color.FromArgb("#FF8A96");
         _syncPhaseLabel.Text = $"同期停止: {_lastSyncProgress?.Phase ?? "不明な処理"}";
         _syncTargetLabel.TextColor = Color.FromArgb("#FFD5D9");
         _syncMetaLabel.Text = $"{exception.Message}  |  最終更新 {_syncLastUpdatedAt:HH:mm:ss}";
+        ShowSyncResult(exception.Message, warning: true);
         _syncStatusPanel.IsVisible = true;
     }
 
@@ -254,6 +269,7 @@ public sealed partial class BookshelfPage
 
         var succeeded = false;
         string? completionDetail = null;
+        string? summary = null;
         var completionPhase = "同期完了";
         BeginSyncStatus("Google Drive同期を開始中", previous?.Name ?? "EAGLEライブラリ");
         var progress = CreateSyncProgressReporter();
@@ -271,6 +287,7 @@ public sealed partial class BookshelfPage
             await SaveStateAsync();
             RefreshVisibleAssets();
             var cacheResult = await CachePhoneFilesAsync(library);
+            summary = $"保存 {cacheResult.Downloaded:N0}件  ·  再利用 {cacheResult.Reused:N0}件";
             completionDetail = $"{GetSyncCompletionDetail(library)}  |  {cacheResult.ToStatusDetail()}";
             if (!cacheResult.Succeeded) completionPhase = "同期完了 / キャッシュに未保存分あり";
             if (library.Assets.Count == 0)
@@ -283,7 +300,7 @@ public sealed partial class BookshelfPage
         catch (GoogleDriveReconnectRequiredException ex)
         {
             FailSyncStatus(ex);
-            var reconnect = await DisplayAlertAsync("Google Drive再接続", CreateSyncFailureMessage(ex), "接続", "キャンセル");
+            var reconnect = await DisplayAlertAsync("Google Drive再接続", $"{ex.Message}\n\n保存済みのファイルは端末に残ります。再接続後は変更のないファイルを再利用します。", "接続", "キャンセル");
             if (reconnect)
             {
                 BeginSyncStatus("Google Drive再接続中", "Googleアカウント");
@@ -314,7 +331,7 @@ public sealed partial class BookshelfPage
             SetBusy(false);
             if (succeeded)
             {
-                EndSyncStatus(completionPhase, completionDetail);
+                EndSyncStatus(completionPhase, completionDetail, summary);
             }
         }
     }
@@ -329,6 +346,7 @@ public sealed partial class BookshelfPage
 
         var succeeded = false;
         string? completionDetail = null;
+        string? summary = null;
         var completionPhase = "同期完了";
         BeginSyncStatus("フォルダ同期を開始中", previous?.Name ?? "EAGLEライブラリ");
         var progress = CreateSyncProgressReporter();
@@ -347,6 +365,7 @@ public sealed partial class BookshelfPage
             await SaveStateAsync();
             RefreshVisibleAssets();
             var cacheResult = await CachePhoneFilesAsync(library);
+            summary = $"保存 {cacheResult.Downloaded:N0}件  ·  再利用 {cacheResult.Reused:N0}件";
             completionDetail = $"{GetSyncCompletionDetail(library)}  |  {cacheResult.ToStatusDetail()}";
             if (!cacheResult.Succeeded) completionPhase = "同期完了 / キャッシュに未保存分あり";
             if (library.Assets.Count == 0)
@@ -366,7 +385,7 @@ public sealed partial class BookshelfPage
             SetBusy(false);
             if (succeeded)
             {
-                EndSyncStatus(completionPhase, completionDetail);
+                EndSyncStatus(completionPhase, completionDetail, summary);
             }
         }
     }

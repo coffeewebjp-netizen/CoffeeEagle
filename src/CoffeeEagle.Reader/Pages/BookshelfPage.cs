@@ -1,6 +1,5 @@
 using CoffeeEagle.Reader.Models;
 using CoffeeEagle.Reader.Services;
-using Microsoft.Maui.Controls.Shapes;
 
 namespace CoffeeEagle.Reader.Pages;
 
@@ -33,35 +32,28 @@ public sealed partial class BookshelfPage : ContentPage
 
     private readonly CollectionView _assetsView = new();
 
-    private readonly SearchBar _searchBar = new()
-    {
-        Placeholder = "名前・タグを検索  #tag も可",
-        TextColor = Colors.White,
-        PlaceholderColor = Color.FromArgb("#667386"),
-        CancelButtonColor = Color.FromArgb("#21C7A8"),
-        BackgroundColor = Color.FromArgb("#12171D")
-    };
-
+    private readonly SearchBar _searchBar = ReaderUi.Search("名前・タグを検索  #タグ");
     private readonly Label _titleLabel = new()
     {
-        Text = "CoffeeEagle",
-        FontSize = 24,
-        FontAttributes = FontAttributes.Bold,
-        TextColor = Colors.White,
-        VerticalTextAlignment = TextAlignment.Center
+        Text = "CoffeeEagle", FontSize = 23, FontAttributes = FontAttributes.Bold,
+        TextColor = ReaderUi.Text, MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation
     };
-
     private readonly Label _summaryLabel = new()
     {
-        FontSize = 12,
-        TextColor = Color.FromArgb("#98A4B5")
+        FontSize = 12, TextColor = ReaderUi.Muted, MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation
+    };
+    private readonly Grid _controls = new();
+    private readonly Label _emptyTitle = new()
+    {
+        TextColor = ReaderUi.Text, FontSize = 21, FontAttributes = FontAttributes.Bold,
+        HorizontalTextAlignment = TextAlignment.Center
     };
 
     private readonly Label _syncPhaseLabel = new()
     {
         FontSize = 13,
         FontAttributes = FontAttributes.Bold,
-        TextColor = Color.FromArgb("#21C7A8")
+        TextColor = ReaderUi.Accent
     };
 
     private readonly Label _syncTargetLabel = new()
@@ -69,21 +61,22 @@ public sealed partial class BookshelfPage : ContentPage
         FontSize = 12,
         TextColor = Colors.White,
         LineBreakMode = LineBreakMode.TailTruncation,
-        MaxLines = 2
+        MaxLines = 1
     };
 
     private readonly Label _syncMetaLabel = new()
     {
-        FontSize = 11,
-        TextColor = Color.FromArgb("#98A4B5"),
-        LineBreakMode = LineBreakMode.WordWrap
+        FontSize = 12,
+        TextColor = ReaderUi.Muted,
+        LineBreakMode = LineBreakMode.TailTruncation,
+        MaxLines = 1
     };
 
     private readonly Label _syncPercentLabel = new()
     {
         FontSize = 12,
         FontAttributes = FontAttributes.Bold,
-        TextColor = Color.FromArgb("#21C7A8"),
+        TextColor = ReaderUi.Accent,
         HorizontalTextAlignment = TextAlignment.End,
         VerticalTextAlignment = TextAlignment.Center,
         IsVisible = false
@@ -92,29 +85,29 @@ public sealed partial class BookshelfPage : ContentPage
     private readonly ProgressBar _syncProgressBar = new()
     {
         Progress = 0,
-        ProgressColor = Color.FromArgb("#21C7A8"),
-        BackgroundColor = Color.FromArgb("#26343A"),
+        ProgressColor = ReaderUi.Accent,
+        BackgroundColor = ReaderUi.Raised,
         HeightRequest = 6,
         IsVisible = false
     };
 
     private readonly Label _emptyLabel = new()
     {
-        TextColor = Color.FromArgb("#98A4B5"),
+        TextColor = ReaderUi.Muted,
         HorizontalTextAlignment = TextAlignment.Center,
         VerticalTextAlignment = TextAlignment.Center
     };
 
     private readonly ActivityIndicator _busyIndicator = new()
     {
-        Color = Color.FromArgb("#21C7A8"),
+        Color = ReaderUi.Accent,
         WidthRequest = 22,
         HeightRequest = 22
     };
 
     private readonly Grid _startupLayer = new()
     {
-        BackgroundColor = Color.FromArgb("#0B0E12"),
+        BackgroundColor = ReaderUi.Canvas,
         InputTransparent = false,
         Opacity = 1
     };
@@ -123,8 +116,8 @@ public sealed partial class BookshelfPage : ContentPage
     {
         Source = ImageSource.FromFile("icon.png"),
         Aspect = Aspect.AspectFit,
-        WidthRequest = 300,
-        HeightRequest = 300,
+        WidthRequest = 180,
+        HeightRequest = 180,
         HorizontalOptions = LayoutOptions.Center,
         VerticalOptions = LayoutOptions.Center,
         Scale = 0.9,
@@ -141,7 +134,7 @@ public sealed partial class BookshelfPage : ContentPage
 
     private readonly Button _refreshButton;
 
-    private readonly VerticalStackLayout _emptyActions;
+    private readonly ScrollView _emptyActions;
 
     private readonly Button _googleDriveSelectButton;
 
@@ -190,9 +183,9 @@ public sealed partial class BookshelfPage : ContentPage
         _drive = drive;
         _offlineAudio = offlineAudio;
         _phoneCache = phoneCache;
-        _offlineAudioButton = CreateHeaderButton("音声の持ち出し / Watch");
-        _phoneCacheButton = CreateHeaderButton("端末キャッシュ");
-        _syncCancelButton = CreateHeaderButton("中止");
+        _offlineAudioButton = NavigationAction("音声・Watch", "ce_headphones.png");
+        _phoneCacheButton = NavigationAction("端末キャッシュ", "ce_download.png");
+        _syncCancelButton = ReaderUi.Action("中止");
         _syncCancelButton.IsVisible = false;
         _syncCancelButton.Clicked += (_, _) => _phoneCacheCancellation?.Cancel();
         _offlineAudioButton.Clicked += async (_, _) =>
@@ -201,16 +194,17 @@ public sealed partial class BookshelfPage : ContentPage
         };
 
         Title = "CoffeeEagle";
-        BackgroundColor = Color.FromArgb("#0B0E12");
+        BackgroundColor = ReaderUi.Canvas;
+        SafeAreaEdges = SafeAreaEdges.All;
         NavigationPage.SetHasNavigationBar(this, false);
 
-        _libraryButton = CreateHeaderButton("Library");
-        _folderButton = CreateHeaderButton("Folder");
-        _tagButton = CreateHeaderButton("Tag");
-        _densityButton = CreateHeaderButton("3x");
-        _refreshButton = CreateHeaderButton("更新");
-        _googleDriveSelectButton = CreatePrimaryButton("Google Drive APIで追加");
-        _deviceFolderSelectButton = CreateSecondaryButton("端末/同期フォルダを選択");
+        _libraryButton = NavigationAction("ライブラリ", "ce_library.png", active: true);
+        _folderButton = FilterAction("フォルダ", "ce_folder.png");
+        _tagButton = FilterAction("タグ", "ce_tag.png");
+        _densityButton = FilterAction("3列", "ce_grid.png");
+        _refreshButton = ReaderUi.Action("更新", primary: true, icon: "ce_refresh.png");
+        _googleDriveSelectButton = ReaderUi.Action("Google Drive から追加", primary: true);
+        _deviceFolderSelectButton = ReaderUi.Action("端末・同期フォルダから追加");
         _syncStatusPanel = CreateSyncStatusPanel();
         _emptyActions = CreateEmptyActions();
         _libraryButton.Clicked += async (_, _) => await ShowLibraryMenuAsync();
@@ -226,12 +220,17 @@ public sealed partial class BookshelfPage : ContentPage
         _searchBar.Unfocused += async (_, _) => await SaveStateAsync();
 
         _assetsView.SelectionMode = SelectionMode.Single;
-        _assetsView.ItemTemplate = new DataTemplate(CreateAssetCard);
         _assetsView.ItemSizingStrategy = ItemSizingStrategy.MeasureFirstItem;
         _assetsView.SelectionChanged += OnAssetSelected;
 
         Content = CreateLayout();
         ApplyDensity(refresh: false);
+        _assetsView.SizeChanged += (_, _) =>
+        {
+            if (_assetsView.Width <= 0 || Math.Abs(_galleryWidth - _assetsView.Width) < 1) return;
+            _galleryWidth = _assetsView.Width;
+            _assetsView.ItemTemplate = new DataTemplate(CreateAssetCard);
+        };
     }
 
 
@@ -276,7 +275,7 @@ public sealed partial class BookshelfPage : ContentPage
                 ?? _libraries.FirstOrDefault();
             _state.ActiveLibraryId = _activeLibrary?.Id;
             _searchBar.Text = _state.SearchText;
-            RefreshVisibleAssets();
+            ApplyDensity(refresh: true);
         }
         finally
         {
@@ -424,7 +423,9 @@ public sealed partial class BookshelfPage : ContentPage
 
         if (asset.MediaKind == EagleAssetMediaKind.Video)
         {
-            SetBusy(true, "動画を準備中...");
+            // Do not clear a concurrent library update’s busy state when playback starts.
+            var ownsBusyState = !_isBusy;
+            if (ownsBusyState) SetBusy(true, "動画を準備中...");
             try
             {
                 await _imageSources.OpenVideoAsync(asset);
@@ -435,7 +436,7 @@ public sealed partial class BookshelfPage : ContentPage
             }
             finally
             {
-                SetBusy(false);
+                if (ownsBusyState) SetBusy(false);
             }
 
             return;
@@ -455,11 +456,13 @@ public sealed partial class BookshelfPage : ContentPage
     private void ApplyDensity(bool refresh)
     {
         _state.GridSpan = Math.Clamp(_state.GridSpan <= 0 ? 3 : _state.GridSpan, 2, 5);
-        _densityButton.Text = $"{_state.GridSpan}x";
+        _densityButton.Text = $"{_state.GridSpan}列";
+        SemanticProperties.SetHint(_densityButton, "タップで表示列数を変更");
+        _assetsView.ItemTemplate = new DataTemplate(CreateAssetCard);
         _assetsView.ItemsLayout = new GridItemsLayout(_state.GridSpan, ItemsLayoutOrientation.Vertical)
         {
-            HorizontalItemSpacing = 2,
-            VerticalItemSpacing = 2
+            HorizontalItemSpacing = GallerySpacing,
+            VerticalItemSpacing = 12
         };
 
         if (refresh)
@@ -471,49 +474,58 @@ public sealed partial class BookshelfPage : ContentPage
 
     private void UpdateHeaderText()
     {
-        _titleLabel.Text = _activeLibrary?.Name ?? "CoffeeEagle";
-        _libraryButton.Text = _activeLibrary is null ? "追加" : _activeLibrary.SourceLabel;
-        var folderText = ResolveSelectedFolderName();
-        _folderButton.Text = folderText.Length > 9 ? folderText[..9] + "..." : folderText;
-        _tagButton.Text = _state.SelectedTags.Count == 0 ? "Tag" : $"Tag {_state.SelectedTags.Count}";
+        var library = _activeLibrary;
+        _titleLabel.Text = library?.Name ?? "CoffeeEagle";
+        _controls.IsVisible = _refreshButton.IsVisible = library is not null;
+        _phoneCacheButton.IsEnabled = !_isBusy && library is not null;
+        _folderButton.Text = ResolveSelectedFolderName();
+        _tagButton.Text = _state.SelectedTags.Count == 0 ? "タグ" : $"タグ {_state.SelectedTags.Count}";
+        ReaderUi.SetSelected(_folderButton, !IsSelectedFolder(AllFoldersId));
+        ReaderUi.SetSelected(_tagButton, _state.SelectedTags.Count > 0);
+        _densityButton.BackgroundColor = Colors.Transparent;
         _emptyActions.IsVisible = _visibleAssets.Count == 0;
-        _emptyLabel.Text = _activeLibrary is null
-            ? "EAGLE .library フォルダを選択"
-            : "表示できる項目がありません";
-        var showSelectActions = _activeLibrary is null || _activeLibrary.Assets.Count == 0;
-        _googleDriveSelectButton.IsVisible = showSelectActions;
-        _deviceFolderSelectButton.IsVisible = showSelectActions;
-        _summaryLabel.Text = _activeLibrary is null
-            ? "Google Drive または端末上の EAGLE .library を選択"
-            : CreateSummaryText(_activeLibrary);
+        var setup = library is null || library.Assets.Count == 0;
+        _googleDriveSelectButton.IsVisible = _deviceFolderSelectButton.IsVisible = setup;
+        _emptyTitle.Text = library is null ? "ライブラリを追加" : setup ? "まだ項目がありません" : "該当する項目がありません";
+        _emptyLabel.Text = setup
+            ? "EAGLE の .library フォルダを選択します。\n元のファイルは変更しません。"
+            : "検索語やフォルダ、タグを変更してください。";
+        UpdateSummary();
     }
 
-
-    private string CreateSummaryText(EagleLibrary library)
+    private void UpdateSummary()
     {
-        var imageCount = library.Assets.Count(asset => asset.MediaKind == EagleAssetMediaKind.Image);
-        var audioCount = library.Assets.Count(asset => asset.MediaKind == EagleAssetMediaKind.Audio);
-        var videoCount = library.Assets.Count(asset => asset.MediaKind == EagleAssetMediaKind.Video);
-        var summary = $"{library.SourceLabel}  {_visibleAssets.Count:N0} / {library.Assets.Count:N0} items  IMAGE {imageCount:N0} AUDIO {audioCount:N0} VIDEO {videoCount:N0}  Indexed {library.IndexedAt:yyyy-MM-dd HH:mm}";
-        return ShouldShowIndexMessage(library)
-            ? summary + "  " + library.IndexMessage
-            : summary;
-    }
-
-
-    private static bool ShouldShowIndexMessage(EagleLibrary library)
-    {
-        if (string.IsNullOrWhiteSpace(library.IndexMessage))
+        _summaryLabel.TextColor = ReaderUi.Muted;
+        if (_activeLibrary is not { } library)
         {
-            return false;
+            _summaryLabel.Text = "EAGLE ライブラリ";
+            return;
         }
 
-        return library.Assets.Count == 0
-            || library.IndexMessage.Contains("unresolved", StringComparison.OrdinalIgnoreCase)
-            || library.IndexMessage.Contains("recovered", StringComparison.OrdinalIgnoreCase)
-            || library.IndexMessage.Contains("read-fail", StringComparison.OrdinalIgnoreCase);
+        var count = _visibleAssets.Count == library.Assets.Count
+            ? $"{library.Assets.Count:N0}件"
+            : $"{_visibleAssets.Count:N0} / {library.Assets.Count:N0}件";
+        if (HasIndexWarning(library.IndexMessage))
+        {
+            _summaryLabel.Text = $"{count}  ·  一部を読み込めません  ›";
+            _summaryLabel.TextColor = ReaderUi.Danger;
+            return;
+        }
+        _summaryLabel.Text = $"{count}  ·  {library.SourceLabel}  ·  {library.IndexedAt.ToLocalTime():M/d HH:mm}";
     }
 
+    private static string MediaCounts(EagleLibrary library)
+    {
+        var images = library.Assets.Count(asset => asset.MediaKind == EagleAssetMediaKind.Image);
+        var audio = library.Assets.Count(asset => asset.MediaKind == EagleAssetMediaKind.Audio);
+        var video = library.Assets.Count(asset => asset.MediaKind == EagleAssetMediaKind.Video);
+        return $"画像 {images:N0}   音声 {audio:N0}   動画 {video:N0}";
+    }
+
+    private static bool HasIndexWarning(string? message) =>
+        !string.IsNullOrWhiteSpace(message) && System.Text.RegularExpressions.Regex.IsMatch(
+            message, @"mtime-read-fail|(?:read-fail|unresolved|not-found|metadata-missing) [1-9]",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private string ResolveSelectedFolderName()
     {
@@ -524,12 +536,12 @@ public sealed partial class BookshelfPage : ContentPage
 
         if (_activeLibrary is null || string.IsNullOrWhiteSpace(_state.SelectedFolderId) || _state.SelectedFolderId == AllFoldersId)
         {
-            return "Folder";
+            return "フォルダ";
         }
 
         return _activeLibrary.Folders.FirstOrDefault(folder =>
                 string.Equals(folder.Id, _state.SelectedFolderId, StringComparison.OrdinalIgnoreCase))?.Name
-            ?? "Folder";
+            ?? "フォルダ";
     }
 
 
@@ -551,48 +563,27 @@ public sealed partial class BookshelfPage : ContentPage
         _folderButton.IsEnabled = !isBusy;
         _tagButton.IsEnabled = !isBusy;
         _densityButton.IsEnabled = !isBusy;
-        _phoneCacheButton.IsEnabled = !isBusy;
+        _phoneCacheButton.IsEnabled = !isBusy && _activeLibrary is not null;
+        _offlineAudioButton.IsEnabled = !isBusy;
         _googleDriveSelectButton.IsEnabled = !isBusy;
         _deviceFolderSelectButton.IsEnabled = !isBusy;
         if (!string.IsNullOrWhiteSpace(message))
         {
             _summaryLabel.Text = message;
         }
+        else if (!isBusy) UpdateSummary();
     }
 
 
-    private double GetCardHeight() => _state.GridSpan switch
-    {
-        <= 2 => 218,
-        3 => 176,
-        4 => 148,
-        _ => 126
-    };
-
-
-    private double GetImageHeight() => _state.GridSpan switch
-    {
-        <= 2 => 150,
-        3 => 112,
-        4 => 88,
-        _ => 68
-    };
-
+    private const double GallerySpacing = 8;
+    private double _galleryWidth = 328;
 
     private static string CreateAssetMetaText(EagleAsset asset)
     {
-        var extension = string.IsNullOrWhiteSpace(asset.Extension) ? "file" : asset.Extension.TrimStart('.').ToUpperInvariant();
+        var extension = string.IsNullOrWhiteSpace(asset.Extension) ? "FILE" : asset.Extension.TrimStart('.').ToUpperInvariant();
         var size = FormatBytes(asset.SizeBytes);
-        var kind = asset.MediaKind switch
-        {
-            EagleAssetMediaKind.Audio => "AUDIO",
-            EagleAssetMediaKind.Video => "VIDEO",
-            EagleAssetMediaKind.Image => "IMAGE",
-            _ => "FILE"
-        };
-        return string.IsNullOrWhiteSpace(size) ? $"{kind}  {extension}" : $"{kind}  {extension}  {size}";
+        return string.IsNullOrWhiteSpace(size) ? extension : $"{extension}  ·  {size}";
     }
-
 
     private static string FormatBytes(long bytes)
     {

@@ -26,6 +26,21 @@ public sealed class EagleImageSourceService
         return CreateContentSource(asset, uri);
     }
 
+    // Opening the player must not fetch extra artwork from Drive when offline.
+    public ImageSource? CreateCachedArtwork(EagleAsset asset)
+    {
+        if (string.IsNullOrWhiteSpace(asset.ThumbnailUri)) return null;
+        try
+        {
+            return _phoneCache.TryGetCachedPath(asset, asset.ThumbnailUri, out var path)
+                ? ImageSource.FromFile(path) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     public async Task<string> GetPlaybackPathAsync(EagleAsset asset, CancellationToken cancellationToken = default)
     {
         var uri = asset.FileUri ?? asset.ThumbnailUri;

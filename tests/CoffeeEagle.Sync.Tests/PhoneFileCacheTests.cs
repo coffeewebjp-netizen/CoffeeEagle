@@ -1,10 +1,75 @@
 using CoffeeEagle.Reader.Models;
+using CoffeeEagle.Reader.Pages;
 using CoffeeEagle.Reader.Services;
 
 internal static class PhoneFileCacheTests
 {
     public static async Task RunAsync(Func<string, Func<Task>, Task> test, Action<bool, string> check)
     {
+        await test("phone cache shows only current full files as saved after reopening offline", async () =>
+        {
+            using var root = new ScratchDirectory();
+            var store = new PhoneFileCacheStore(root.Path);
+            var asset = new EagleAsset
+            {
+                Id = "media", Name = "Cover", FileUri = "gdrive://files/full/cover.jpg",
+                ThumbnailUri = "gdrive://files/preview/thumb.jpg", SizeBytes = 3, ThumbnailSizeBytes = 2
+            };
+            var library = new EagleLibrary { Assets = [asset], PhoneCacheExcludedSourceInfoIds = [] };
+            PhoneCacheStatus Status() => PhoneCachePreferenceItem.Snapshot(library.Assets,
+                (a, uri) => store.TryGetPath(PhoneFileCacheKey.IdentityFor(a, uri),
+                    PhoneFileCacheKey.RevisionFor(a, uri), ".jpg", uri == a.FileUri ? a.SizeBytes : a.ThumbnailSizeBytes, out _))
+                .Single().Status;
+            Task<PhoneFileCacheWriteResult> Save(string uri, byte[] bytes) => store.SaveIfMissingAsync(
+                PhoneFileCacheKey.IdentityFor(asset, uri), PhoneFileCacheKey.RevisionFor(asset, uri), ".jpg",
+                _ => Task.FromResult<Stream>(new MemoryStream(bytes)), expectedLength: bytes.Length, requireNonEmpty: true);
+
+            check(Status() == PhoneCacheStatus.Missing, "included does not mean downloaded");
+            await Save(asset.ThumbnailUri, [8, 9]);
+            check(Status() == PhoneCacheStatus.ThumbnailOnly, "preview counted as full");
+            var full = await Save(asset.FileUri, [1, 2, 3]);
+            library.PhoneCacheExcludedSourceInfoIds.Add(asset.Id);
+            store = new PhoneFileCacheStore(root.Path);
+            check(Status() == PhoneCacheStatus.Saved, "exclusion or reopen hid local file");
+            var reused = await store.SaveIfMissingAsync(PhoneFileCacheKey.IdentityFor(asset, asset.FileUri),
+                PhoneFileCacheKey.RevisionFor(asset), ".jpg", _ => throw new IOException("Drive offline"),
+                expectedLength: 3, requireNonEmpty: true);
+            check(!reused.Downloaded, "reopened cache requested credentials or bytes");
+            asset.SourceFileModifiedStamp++;
+            check(Status() == PhoneCacheStatus.ThumbnailOnly, "old revision reported as current");
+            asset.SourceFileModifiedStamp--;
+            File.WriteAllBytes(full.Path, [1]);
+            check(Status() == PhoneCacheStatus.ThumbnailOnly, "short full file counted");
+        });
+
+        await test("an indexed preview fallback is not counted as a saved original", () =>
+        {
+            var preview = new EagleAsset
+            {
+                Id = "a", FileName = "photo.jpg", FileUri = "gdrive://files/t/photo_thumbnail.png",
+                ThumbnailUri = "gdrive://files/t/photo_thumbnail.png", SizeBytes = 123, ThumbnailSizeBytes = 123
+            };
+            var full = new EagleAsset
+            {
+                Id = "b", FileName = "pic.jpg", FileUri = "content://original",
+                ThumbnailUri = "content://original", SizeBytes = 345
+            };
+            var rows = PhoneCachePreferenceItem.Snapshot([preview, full], (_, _) => true);
+            check(rows.Single(x => x.Key == "a").Status == PhoneCacheStatus.ThumbnailOnly, "fallback inflated count");
+            check(rows.Single(x => x.Key == "b").Status == PhoneCacheStatus.Saved, "real original hidden");
+            return Task.CompletedTask;
+        });
+
+        await test("cache inspection keeps unreadable, missing and duplicate entries distinct", () =>
+        {
+            var a = new EagleAsset { Id = "a", FileName = "A", FileUri = "content://asset" };
+            var b = new EagleAsset { Id = "b", FileName = "B" };
+            var rows = PhoneCachePreferenceItem.Snapshot([a, a, b], (_, _) => throw new IOException());
+            check(rows.Count == 2 && rows[0].Status == PhoneCacheStatus.Unknown &&
+                rows[1].Status == PhoneCacheStatus.Missing, "uncertain availability or duplicate misreported");
+            return Task.CompletedTask;
+        });
+
         await test("phone file cache reuses unchanged revision and replaces stale data", async () =>
         {
             using var root = new ScratchDirectory();

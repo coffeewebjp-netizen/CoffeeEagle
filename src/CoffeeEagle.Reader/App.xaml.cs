@@ -17,7 +17,7 @@ public partial class App : Application
     {
         var navigationPage = new NavigationPage(_bookshelfPage)
         {
-            BarBackgroundColor = Color.FromArgb("#0B0E12"),
+            BarBackgroundColor = ReaderUi.Canvas,
             BarTextColor = Colors.White
         };
 

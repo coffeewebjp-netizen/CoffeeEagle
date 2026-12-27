@@ -1,9 +1,6 @@
-using Microsoft.Maui.Controls.Shapes;
 using System.ComponentModel;
 
 namespace CoffeeEagle.Reader.Pages;
-
-internal sealed record PhoneCachePreferenceItem(string Key, string Title, string Detail);
 
 internal sealed class PhoneCachePreferenceView : ContentView
 {
@@ -16,7 +13,7 @@ internal sealed class PhoneCachePreferenceView : ContentView
         ItemSizingStrategy = ItemSizingStrategy.MeasureFirstItem,
         SelectionMode = SelectionMode.None,
         ItemTemplate = CreateItemTemplate(),
-        EmptyView = new Label { Text = "ファイルがありません", TextColor = Color.FromArgb("#98A4B5"), HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 24) }
+        EmptyView = new Label { Text = "ファイルがありません", TextColor = ReaderUi.Muted, HorizontalTextAlignment = TextAlignment.Center, Margin = new Thickness(0, 24) }
     };
 
     public Task<HashSet<string>?> Completion => _completion.Task;
@@ -38,29 +35,24 @@ internal sealed class PhoneCachePreferenceView : ContentView
         }
         BackgroundColor = Colors.Transparent;
 
+        var saved = items.Count(item => item.Status == PhoneCacheStatus.Saved);
         var header = new VerticalStackLayout
         {
-            Padding = new Thickness(16, 16, 16, 8),
-            Spacing = 3,
+            Padding = new Thickness(20, 12, 20, 12), Spacing = 6,
             Children =
             {
-                new Label { Text = "端末キャッシュ", TextColor = Colors.White, FontSize = 22, FontAttributes = FontAttributes.Bold },
-                new Label { Text = "チェックしたファイルを次回の同期から自動保存します。チェックを外すと対象外になり、保存済みコピーは残ります。", TextColor = Color.FromArgb("#98A4B5"), FontSize = 12 }
+                new Label { Text = "端末キャッシュ", TextColor = ReaderUi.Text, FontSize = 22, FontAttributes = FontAttributes.Bold },
+                new Label { Text = $"閲覧用ファイルを保存済み  {saved:N0} / {items.Count:N0}件", TextColor = ReaderUi.Accent, FontSize = 15, FontAttributes = FontAttributes.Bold },
+                new Label { Text = "チェックは次回更新時の自動保存対象です。外しても保存済みのファイルは残ります。", TextColor = ReaderUi.Muted, FontSize = 13 }
             }
         };
-        var search = new SearchBar
-        {
-            Placeholder = "ファイルを検索",
-            TextColor = Colors.White,
-            PlaceholderColor = Color.FromArgb("#667386"),
-            BackgroundColor = Color.FromArgb("#4012171D"),
-            Margin = new Thickness(14, 0, 14, 6)
-        };
+        var search = ReaderUi.Search("ファイルを検索");
+        var field = ReaderUi.SearchField(search);
         search.TextChanged += (_, e) => Filter(e.NewTextValue ?? string.Empty);
 
-        var save = CreateButton("保存", "#21C7A8", "#06130F");
+        var save = ReaderUi.Action("設定を保存", primary: true);
         save.Clicked += (_, _) => Complete(_excluded);
-        var cancel = CreateButton("キャンセル", "#172029", "#FFFFFF");
+        var cancel = ReaderUi.Action("キャンセル");
         cancel.Clicked += (_, _) => Complete(null);
         var footer = new Grid
         {
@@ -73,11 +65,12 @@ internal sealed class PhoneCachePreferenceView : ContentView
         var root = new Grid
         {
             RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto) },
-            Children = { header, search, _list, footer }
+            Children = { header, field, _list, footer }
         };
-        Grid.SetRow(search, 1);
+        Grid.SetRow(field, 1);
         Grid.SetRow(_list, 2);
         Grid.SetRow(footer, 3);
+        SizeChanged += (_, _) => header.IsVisible = Height >= 370;
         Content = root;
         Filter(string.Empty);
     }
@@ -94,13 +87,15 @@ internal sealed class PhoneCachePreferenceView : ContentView
 
     private static DataTemplate CreateItemTemplate() => new(() =>
     {
-        var check = new CheckBox { Color = Color.FromArgb("#21C7A8"), VerticalOptions = LayoutOptions.Center };
+        var check = new CheckBox { Color = ReaderUi.Accent, VerticalOptions = LayoutOptions.Center };
         check.SetBinding(CheckBox.IsCheckedProperty, new Binding(nameof(PhoneCachePreferenceRow.IsIncluded), BindingMode.TwoWay));
-        var title = new Label { TextColor = Colors.White, FontSize = 14, FontAttributes = FontAttributes.Bold, LineBreakMode = LineBreakMode.TailTruncation };
+        var title = new Label { TextColor = Colors.White, FontSize = 14, FontAttributes = FontAttributes.Bold, MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation };
         title.SetBinding(Label.TextProperty, nameof(PhoneCachePreferenceRow.Title));
-        var detail = new Label { TextColor = Color.FromArgb("#98A4B5"), FontSize = 11, LineBreakMode = LineBreakMode.TailTruncation };
-        detail.SetBinding(Label.TextProperty, nameof(PhoneCachePreferenceRow.Detail));
-        var text = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { title, detail } };
+        var status = new Label { FontSize = 12, MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation };
+        status.SetBinding(Label.TextProperty, nameof(PhoneCachePreferenceRow.Status));
+        status.SetBinding(Label.TextColorProperty, nameof(PhoneCachePreferenceRow.StatusColor));
+        check.SetBinding(SemanticProperties.DescriptionProperty, nameof(PhoneCachePreferenceRow.CheckLabel));
+        var text = new VerticalStackLayout { Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { title, status } };
         var row = new Grid
         {
             Padding = new Thickness(8, 6),
@@ -109,25 +104,10 @@ internal sealed class PhoneCachePreferenceView : ContentView
             Children = { check, text }
         };
         Grid.SetColumn(text, 1);
-        return new Border
-        {
-            Margin = new Thickness(0, 0, 0, 7),
-            BackgroundColor = Color.FromArgb("#4010161D"),
-            Stroke = Color.FromArgb("#6623303C"),
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 8 },
-            Content = row
-        };
+        var panel = ReaderUi.Panel(row, ReaderUi.Raised);
+        panel.Margin = new Thickness(0, 0, 0, 6);
+        return panel;
     });
-
-    private static Button CreateButton(string text, string background, string foreground) => new()
-    {
-        Text = text,
-        BackgroundColor = Color.FromArgb(background),
-        TextColor = Color.FromArgb(foreground),
-        CornerRadius = 8,
-        HeightRequest = 42
-    };
 
     private void Complete(HashSet<string>? excluded) => _completion.TrySetResult(excluded is null ? null : new HashSet<string>(excluded, StringComparer.OrdinalIgnoreCase));
 }
@@ -138,6 +118,16 @@ internal sealed class PhoneCachePreferenceRow(PhoneCachePreferenceItem item, boo
     public string Key => item.Key;
     public string Title => item.Title;
     public string Detail => item.Detail;
+    public string CheckLabel => $"{Title} を自動保存";
+    public Color StatusColor => item.Status == PhoneCacheStatus.Saved ? ReaderUi.Accent : ReaderUi.Muted;
+    public string Status => item.Status switch
+    {
+        PhoneCacheStatus.Saved => "保存済み",
+        PhoneCacheStatus.ThumbnailOnly => "サムネイルのみ",
+        PhoneCacheStatus.Unknown => "確認できません",
+        _ => "未保存"
+    } + (string.IsNullOrWhiteSpace(Detail) || Detail == Title ? "" : $"  ·  {Detail}");
+
     public bool IsIncluded
     {
         get => _isIncluded;

@@ -1,6 +1,4 @@
 using CoffeeEagle.Reader.Models;
-using CoffeeEagle.Reader.Services;
-using Microsoft.Maui.Controls.Shapes;
 
 namespace CoffeeEagle.Reader.Pages;
 
@@ -38,7 +36,7 @@ public sealed partial class BookshelfPage
             _emptyText = title + "がありません";
             BackgroundColor = Colors.Transparent;
 
-            var closeButton = CreateSheetButton("閉じる", Color.FromArgb("#172029"), Colors.White);
+            var closeButton = ReaderUi.IconButton("ce_close.png", "閉じる");
             closeButton.Clicked += (_, _) => Complete(null);
 
             var header = new Grid
@@ -57,7 +55,7 @@ public sealed partial class BookshelfPage
                         Children =
                         {
                             new Label { Text = title, TextColor = Colors.White, FontSize = 22, FontAttributes = FontAttributes.Bold },
-                            new Label { Text = subtitle, TextColor = Color.FromArgb("#98A4B5"), FontSize = 12 }
+                            new Label { Text = subtitle, TextColor = ReaderUi.Muted, FontSize = 12 }
                         }
                     },
                     closeButton
@@ -65,15 +63,8 @@ public sealed partial class BookshelfPage
             };
             Grid.SetColumn(closeButton, 1);
 
-            var search = new SearchBar
-            {
-                Placeholder = searchPlaceholder,
-                TextColor = Colors.White,
-                PlaceholderColor = Color.FromArgb("#667386"),
-                CancelButtonColor = Color.FromArgb("#21C7A8"),
-                BackgroundColor = Color.FromArgb("#4012171D"),
-                Margin = new Thickness(14, 0, 14, 8)
-            };
+            var search = ReaderUi.Search(searchPlaceholder);
+            var field = ReaderUi.SearchField(search);
             search.TextChanged += (_, e) => Render(e.NewTextValue ?? string.Empty);
 
             var scroll = new ScrollView { BackgroundColor = Colors.Transparent, Content = _list };
@@ -85,10 +76,11 @@ public sealed partial class BookshelfPage
                     new RowDefinition(GridLength.Auto),
                     new RowDefinition(GridLength.Star)
                 },
-                Children = { header, search, scroll }
+                Children = { header, field, scroll }
             };
-            Grid.SetRow(search, 1);
+            Grid.SetRow(field, 1);
             Grid.SetRow(scroll, 2);
+            SizeChanged += (_, _) => header.IsVisible = Height >= 300;
             Content = root;
             Render(string.Empty);
         }
@@ -108,7 +100,7 @@ public sealed partial class BookshelfPage
                 _list.Children.Add(new Label
                 {
                     Text = _emptyText,
-                    TextColor = Color.FromArgb("#98A4B5"),
+                    TextColor = ReaderUi.Muted,
                     FontSize = 14,
                     HorizontalTextAlignment = TextAlignment.Center,
                     Margin = new Thickness(0, 28, 0, 0)
@@ -127,7 +119,7 @@ public sealed partial class BookshelfPage
             var title = new Label
             {
                 Text = option.Title,
-                TextColor = Colors.White,
+                TextColor = option.IsDestructive ? ReaderUi.Danger : ReaderUi.Text,
                 FontSize = 16,
                 FontAttributes = FontAttributes.Bold,
                 LineBreakMode = LineBreakMode.TailTruncation
@@ -135,14 +127,16 @@ public sealed partial class BookshelfPage
             var detail = new Label
             {
                 Text = option.Detail,
-                TextColor = Color.FromArgb("#98A4B5"),
+                MaxLines = 2,
+                TextColor = ReaderUi.Muted,
                 FontSize = 12,
                 LineBreakMode = LineBreakMode.TailTruncation
             };
             var eyebrow = new Label
             {
                 Text = option.Eyebrow,
-                TextColor = option.IsDestructive ? Color.FromArgb("#FF8A8A") : option.IsSelected ? Color.FromArgb("#21C7A8") : Color.FromArgb("#667386"),
+                IsVisible = option.Eyebrow is not ("フォルダ" or "ライブラリ" or "登録削除"),
+                TextColor = option.IsDestructive ? ReaderUi.Danger : option.IsSelected ? ReaderUi.Accent : ReaderUi.Muted,
                 FontSize = 11,
                 FontAttributes = FontAttributes.Bold,
                 LineBreakMode = LineBreakMode.TailTruncation
@@ -150,7 +144,7 @@ public sealed partial class BookshelfPage
             var selected = new Label
             {
                 Text = option.IsDestructive ? "削除" : option.IsSelected ? "選択中" : string.Empty,
-                TextColor = option.IsDestructive ? Color.FromArgb("#FF8A8A") : Color.FromArgb("#21C7A8"),
+                TextColor = option.IsDestructive ? ReaderUi.Danger : ReaderUi.Accent,
                 FontSize = 12,
                 FontAttributes = FontAttributes.Bold,
                 VerticalTextAlignment = TextAlignment.Center
@@ -173,14 +167,8 @@ public sealed partial class BookshelfPage
             };
             Grid.SetColumn(selected, 1);
 
-            var border = new Border
-            {
-                BackgroundColor = option.IsDestructive ? Color.FromArgb("#50371C20") : option.IsSelected ? Color.FromArgb("#60162B29") : Color.FromArgb("#4010161D"),
-                Stroke = option.IsDestructive ? Color.FromArgb("#88553A42") : option.IsSelected ? Color.FromArgb("#21C7A8") : Color.FromArgb("#6623303C"),
-                StrokeThickness = 1,
-                StrokeShape = new RoundRectangle { CornerRadius = 8 },
-                Content = row
-            };
+            var border = ReaderUi.Panel(row, option.IsDestructive
+                ? ReaderUi.DangerSurface : option.IsSelected ? ReaderUi.Selected : ReaderUi.Raised);
             var tap = new TapGestureRecognizer();
             tap.Tapped += (_, _) => Complete(option);
             border.GestureRecognizers.Add(tap);
@@ -204,10 +192,10 @@ public sealed partial class BookshelfPage
         private readonly TaskCompletionSource<List<string>?> _completion = new();
         private readonly HashSet<string> _selected;
         private readonly IReadOnlyList<TagCount> _tags;
-        private readonly VerticalStackLayout _list = new() { Padding = new Thickness(14, 8, 14, 86), Spacing = 8 };
+        private readonly VerticalStackLayout _list = new() { Padding = new Thickness(14, 8, 14, 12), Spacing = 8 };
         private readonly Label _selectedLabel = new()
         {
-            TextColor = Color.FromArgb("#98A4B5"),
+            TextColor = ReaderUi.Muted,
             FontSize = 12,
             VerticalTextAlignment = TextAlignment.Center
         };
@@ -220,7 +208,7 @@ public sealed partial class BookshelfPage
             _selected = new HashSet<string>(selectedTags, StringComparer.CurrentCultureIgnoreCase);
             BackgroundColor = Colors.Transparent;
 
-            var closeButton = CreateSheetButton("閉じる", Color.FromArgb("#172029"), Colors.White);
+            var closeButton = ReaderUi.IconButton("ce_close.png", "閉じる");
             closeButton.Clicked += (_, _) => Complete(null);
 
             var header = new Grid
@@ -239,7 +227,7 @@ public sealed partial class BookshelfPage
                         Children =
                         {
                             new Label { Text = "タグ", TextColor = Colors.White, FontSize = 22, FontAttributes = FontAttributes.Bold },
-                            new Label { Text = $"複数選択  {assetCount:N0} items", TextColor = Color.FromArgb("#98A4B5"), FontSize = 12 }
+                            new Label { Text = $"複数選択  ·  全{assetCount:N0}件", TextColor = ReaderUi.Muted, FontSize = 12 }
                         }
                     },
                     closeButton
@@ -247,30 +235,23 @@ public sealed partial class BookshelfPage
             };
             Grid.SetColumn(closeButton, 1);
 
-            var search = new SearchBar
-            {
-                Placeholder = "タグを検索",
-                TextColor = Colors.White,
-                PlaceholderColor = Color.FromArgb("#667386"),
-                CancelButtonColor = Color.FromArgb("#21C7A8"),
-                BackgroundColor = Color.FromArgb("#4012171D"),
-                Margin = new Thickness(14, 0, 14, 8)
-            };
+            var search = ReaderUi.Search("タグを検索");
+            var field = ReaderUi.SearchField(search);
             search.TextChanged += (_, e) => Render(e.NewTextValue ?? string.Empty);
 
-            var clearButton = CreateSheetButton("クリア", Color.FromArgb("#172029"), Colors.White);
+            var clearButton = ReaderUi.Action("クリア");
             clearButton.Clicked += (_, _) =>
             {
                 _selected.Clear();
                 Render(search.Text ?? string.Empty);
             };
-            var doneButton = CreateSheetButton("完了", Color.FromArgb("#21C7A8"), Color.FromArgb("#06130F"));
+            var doneButton = ReaderUi.Action("完了", primary: true);
             doneButton.Clicked += (_, _) => Complete(_selected.OrderBy(tag => tag, StringComparer.CurrentCultureIgnoreCase).ToList());
 
             var footer = new Grid
             {
                 Padding = new Thickness(14, 10),
-                BackgroundColor = Color.FromArgb("#560B0E12"),
+                BackgroundColor = ReaderUi.Surface,
                 ColumnDefinitions =
                 {
                     new ColumnDefinition(GridLength.Star),
@@ -293,11 +274,12 @@ public sealed partial class BookshelfPage
                     new RowDefinition(GridLength.Star),
                     new RowDefinition(GridLength.Auto)
                 },
-                Children = { header, search, scroll, footer }
+                Children = { header, field, scroll, footer }
             };
-            Grid.SetRow(search, 1);
+            Grid.SetRow(field, 1);
             Grid.SetRow(scroll, 2);
             Grid.SetRow(footer, 3);
+            SizeChanged += (_, _) => header.IsVisible = Height >= 300;
             Content = root;
             Render(string.Empty);
         }
@@ -318,7 +300,7 @@ public sealed partial class BookshelfPage
                 _list.Children.Add(new Label
                 {
                     Text = "タグがありません",
-                    TextColor = Color.FromArgb("#98A4B5"),
+                    TextColor = ReaderUi.Muted,
                     FontSize = 14,
                     HorizontalTextAlignment = TextAlignment.Center,
                     Margin = new Thickness(0, 28, 0, 0)
@@ -334,7 +316,7 @@ public sealed partial class BookshelfPage
             var checkBox = new CheckBox
             {
                 IsChecked = isSelected,
-                Color = Color.FromArgb("#21C7A8"),
+                Color = ReaderUi.Accent,
                 VerticalOptions = LayoutOptions.Center
             };
             var name = new Label
@@ -349,7 +331,7 @@ public sealed partial class BookshelfPage
             var count = new Label
             {
                 Text = tag.Count.ToString("N0"),
-                TextColor = Color.FromArgb("#98A4B5"),
+                TextColor = ReaderUi.Muted,
                 FontSize = 13,
                 VerticalTextAlignment = TextAlignment.Center,
                 HorizontalTextAlignment = TextAlignment.End
@@ -370,7 +352,7 @@ public sealed partial class BookshelfPage
 
             var row = new Grid
             {
-                Padding = new Thickness(12, 10),
+                Padding = new Thickness(8, 4, 16, 4),
                 ColumnDefinitions =
                 {
                     new ColumnDefinition(GridLength.Auto),
@@ -382,14 +364,9 @@ public sealed partial class BookshelfPage
             };
             Grid.SetColumn(name, 1);
             Grid.SetColumn(count, 2);
-            var border = new Border
-            {
-                BackgroundColor = isSelected ? Color.FromArgb("#60162B29") : Color.FromArgb("#4010161D"),
-                Stroke = isSelected ? Color.FromArgb("#21C7A8") : Color.FromArgb("#6623303C"),
-                StrokeThickness = 1,
-                StrokeShape = new RoundRectangle { CornerRadius = 8 },
-                Content = row
-            };
+            var border = ReaderUi.Panel(row, isSelected ? ReaderUi.Selected : ReaderUi.Raised);
+            checkBox.CheckedChanged += (_, e) =>
+                border.BackgroundColor = e.Value ? ReaderUi.Selected : ReaderUi.Raised;
             var tap = new TapGestureRecognizer();
             tap.Tapped += (_, _) => checkBox.IsChecked = !checkBox.IsChecked;
             border.GestureRecognizers.Add(tap);
@@ -398,7 +375,7 @@ public sealed partial class BookshelfPage
 
         private void UpdateSelectedLabel()
         {
-            _selectedLabel.Text = _selected.Count == 0 ? "タグ未選択" : $"{_selected.Count:N0} selected";
+            _selectedLabel.Text = _selected.Count == 0 ? "タグ未選択" : $"{_selected.Count:N0}件選択中";
         }
 
         public void Cancel()

@@ -1,4 +1,4 @@
-﻿using Android.Media;
+﻿using MediaPlayer = Android.Media.MediaPlayer;
 using AndroidUri = Android.Net.Uri;
 using CoffeeEagle.Reader.Models;
 using CoffeeEagle.Reader.Services;
@@ -20,16 +20,16 @@ public sealed class AudioPlayerPage : ContentPage
     private LrcLyrics? _lyrics;
     private CancellationTokenSource? _lyricsLoad;
     private int _trackGeneration;
-    private readonly Label _lyricPrevious = LyricLabel(14, "#98A4B5");
-    private readonly Label _lyricCurrent = LyricLabel(20, "#21C7A8");
-    private readonly Label _lyricNext = LyricLabel(14, "#98A4B5");
-    private readonly Label _lyricStatus = LyricLabel(12, "#98A4B5");
-    private readonly Button _reloadLyrics = CreateControlButton("歌詞を更新", 120);
+    private readonly Label _lyricPrevious = LyricLabel(14, "#ABB7CA");
+    private readonly Label _lyricCurrent = LyricLabel(20, "#91D5FF");
+    private readonly Label _lyricNext = LyricLabel(14, "#ABB7CA");
+    private readonly Label _lyricStatus = LyricLabel(12, "#ABB7CA");
+    private readonly Button _reloadLyrics = ReaderUi.Action("歌詞を更新");
 
     private readonly Label _titleLabel = new()
     {
         TextColor = Colors.White,
-        FontSize = 18,
+        FontSize = 22,
         FontAttributes = FontAttributes.Bold,
         HorizontalTextAlignment = TextAlignment.Center,
         LineBreakMode = LineBreakMode.TailTruncation,
@@ -38,7 +38,7 @@ public sealed class AudioPlayerPage : ContentPage
 
     private readonly Label _metaLabel = new()
     {
-        TextColor = Color.FromArgb("#98A4B5"),
+        TextColor = ReaderUi.Muted,
         FontSize = 13,
         HorizontalTextAlignment = TextAlignment.Center
     };
@@ -47,22 +47,24 @@ public sealed class AudioPlayerPage : ContentPage
     {
         Minimum = 0,
         Maximum = 1,
-        MinimumTrackColor = Color.FromArgb("#21C7A8"),
-        MaximumTrackColor = Color.FromArgb("#2B3948"),
+        MinimumTrackColor = ReaderUi.Accent,
+        MaximumTrackColor = ReaderUi.Raised,
         ThumbColor = Colors.White
     };
 
     private readonly Label _timeLabel = new()
     {
-        TextColor = Color.FromArgb("#B7C1CE"),
+        TextColor = ReaderUi.Muted,
         FontSize = 13,
         HorizontalTextAlignment = TextAlignment.Center
     };
 
-    private readonly Button _playButton = CreateControlButton("再生", width: 96);
-    private readonly Button _previousButton = CreateControlButton("前", width: 64);
-    private readonly Button _nextButton = CreateControlButton("次", width: 64);
-    private readonly Button _continuousButton = CreateControlButton("連続 ON", width: 96);
+    private readonly Image _artwork = new() { Aspect = Aspect.AspectFill };
+    private readonly ImageButton _playButton = ReaderUi.IconButton("ce_play.png", "再生", 72);
+    private readonly ImageButton _previousButton = ReaderUi.IconButton("ce_previous.png", "前の曲", 56);
+    private readonly ImageButton _nextButton = ReaderUi.IconButton("ce_next.png", "次の曲", 56);
+    private readonly Button _continuousButton = ReaderUi.Action("連続 ON");
+    private bool? _playing;
 
     public AudioPlayerPage(IReadOnlyList<EagleAsset> assets, int startIndex, EagleImageSourceService mediaSources, EagleLibraryStore store)
     {
@@ -73,7 +75,8 @@ public sealed class AudioPlayerPage : ContentPage
         _index = startAsset is null ? 0 : Math.Max(0, _assets.ToList().FindIndex(asset => asset.Id == startAsset.Id));
 
         Title = "Audio";
-        BackgroundColor = Color.FromArgb("#0B0E12");
+        BackgroundColor = ReaderUi.Canvas;
+        SafeAreaEdges = SafeAreaEdges.All;
         NavigationPage.SetHasNavigationBar(this, false);
         Content = CreateLayout();
         WireEvents();
@@ -101,72 +104,64 @@ public sealed class AudioPlayerPage : ContentPage
 
     private View CreateLayout()
     {
-        var backButton = CreateControlButton("戻る", width: 72);
+        var backButton = ReaderUi.IconButton("ce_back.png", "戻る");
         backButton.Clicked += async (_, _) => await Navigation.PopAsync();
-
         var top = new Grid
         {
-            Padding = new Thickness(14, 12),
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Star)
-            },
-            Children = { backButton, _metaLabel }
+            Padding = new Thickness(8, 4),
+            ColumnDefinitions = { new(48), new(GridLength.Star), new(48) }
         };
-        Grid.SetColumn(_metaLabel, 1);
-
+        top.Add(backButton);
+        top.Add(_metaLabel, 1);
+        _metaLabel.VerticalTextAlignment = TextAlignment.Center;
+        _playButton.BackgroundColor = ReaderUi.Accent;
+        _playButton.Padding = 20;
+        SemanticProperties.SetDescription(_positionSlider, "再生位置");
         var transportControls = new HorizontalStackLayout
         {
-            Spacing = 12,
-            HorizontalOptions = LayoutOptions.Center,
+            Spacing = 16, HorizontalOptions = LayoutOptions.Center,
             Children = { _previousButton, _playButton, _nextButton }
         };
-
-        var optionControls = new HorizontalStackLayout
+        var optionControls = new Grid
         {
-            HorizontalOptions = LayoutOptions.Center,
-            Spacing = 12,
-            Children = { _continuousButton, _reloadLyrics }
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) },
+            ColumnSpacing = 10, MaximumWidthRequest = 360
         };
+        optionControls.Add(_continuousButton);
+        optionControls.Add(_reloadLyrics, 1);
 
+        var cover = ReaderUi.Panel(_artwork, ReaderUi.Raised, 26);
+        cover.HorizontalOptions = LayoutOptions.Center;
+        cover.WidthRequest = cover.HeightRequest = 164;
+        SizeChanged += (_, _) => cover.WidthRequest = cover.HeightRequest = Math.Clamp(Height * 0.24, 104, 220);
+
+        var lyrics = ReaderUi.Panel(new VerticalStackLayout
+        {
+            Spacing = 10, Padding = 16,
+            Children = { _lyricStatus, _lyricPrevious, _lyricCurrent, _lyricNext }
+        }, ReaderUi.Surface, 22);
         var panel = new VerticalStackLayout
         {
-            Padding = new Thickness(22),
-            Spacing = 14,
+            Padding = new Thickness(22, 8, 22, 24), Spacing = 16,
             Children =
             {
-                new Label
-                {
-                    Text = "AUDIO",
-                    TextColor = Color.FromArgb("#21C7A8"),
-                    FontSize = 13,
-                    FontAttributes = FontAttributes.Bold,
-                    HorizontalTextAlignment = TextAlignment.Center
-                },
-                _titleLabel,
-                _positionSlider,
-                _timeLabel,
-                transportControls,
-                optionControls,
-                _lyricStatus,
-                _lyricPrevious,
-                _lyricCurrent,
-                _lyricNext
+                cover, _titleLabel,
+                new VerticalStackLayout { Children = { _positionSlider, _timeLabel } },
+                transportControls, optionControls, lyrics
             }
         };
+        var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+        root.Add(top);
+        root.Add(new ScrollView { Content = panel }, 0, 1);
+        return root;
+    }
 
-        var scroll = new ScrollView { Content = panel };
-        Grid.SetRow(scroll, 1);
-        return new Grid
-        {
-            RowDefinitions =
-            {
-                new RowDefinition(GridLength.Auto),
-                new RowDefinition(GridLength.Star)
-            },
-            Children = { top, scroll }
-        };
+    private void SetPlayIcon(bool playing)
+    {
+        if (_playing == playing) return;
+        _playing = playing;
+        _playButton.Source = playing ? "ce_pause.png" : "ce_play.png";
+        SemanticProperties.SetDescription(_playButton, playing ? "一時停止" : "再生");
     }
 
     private void WireEvents()
@@ -198,7 +193,7 @@ public sealed class AudioPlayerPage : ContentPage
         _isPrepared = false;
         _positionSlider.Value = 0;
         _positionSlider.Maximum = 1;
-        _playButton.Text = "読込中";
+        SetPlayIcon(false);
         _playButton.IsEnabled = false;
 
         if (_assets.Count == 0)
@@ -212,6 +207,7 @@ public sealed class AudioPlayerPage : ContentPage
         var asset = _assets[_index];
         var generation = _trackGeneration;
         _ = LoadLyricsAsync(asset);
+        _artwork.Source = _mediaSources.CreateCachedArtwork(asset) ?? "ce_wave.png";
         _titleLabel.Text = asset.Name;
         _metaLabel.Text = $"{_index + 1:N0} / {_assets.Count:N0}  {asset.Extension?.TrimStart('.').ToUpperInvariant()}  {FormatBytes(asset.SizeBytes)}";
         _timeLabel.Text = "00:00 / 00:00";
@@ -220,7 +216,7 @@ public sealed class AudioPlayerPage : ContentPage
         if (string.IsNullOrWhiteSpace(uriString))
         {
             await DisplayAlertAsync("再生できません", "音声ファイルのURIがありません。", "OK");
-            _playButton.Text = "再生";
+            SetPlayIcon(false);
             return;
         }
 
@@ -245,7 +241,7 @@ public sealed class AudioPlayerPage : ContentPage
                     _isPrepared = true;
                     _positionSlider.Maximum = Math.Max(1, _player.Duration);
                     _playButton.IsEnabled = true;
-                    _playButton.Text = autoPlay ? "一時停止" : "再生";
+                    SetPlayIcon(autoPlay);
                     UpdateTimeLabel();
                     if (autoPlay)
                     {
@@ -271,7 +267,7 @@ public sealed class AudioPlayerPage : ContentPage
         {
             if (_disposed || generation != _trackGeneration) return;
             DisposePlayer();
-            _playButton.Text = "再生";
+            SetPlayIcon(false);
             _playButton.IsEnabled = true;
             await DisplayAlertAsync("再生できません", ex.Message, "OK");
         }
@@ -300,7 +296,7 @@ public sealed class AudioPlayerPage : ContentPage
         }
 
         _positionSlider.Value = 0;
-        _playButton.Text = "再生";
+        SetPlayIcon(false);
         UpdateTimeLabel();
     }
 
@@ -317,9 +313,7 @@ public sealed class AudioPlayerPage : ContentPage
     private void UpdateContinuousButton()
     {
         _continuousButton.Text = _continuousPlayback ? "連続 ON" : "連続 OFF";
-        _continuousButton.BackgroundColor = _continuousPlayback
-            ? Color.FromArgb("#21423D")
-            : Color.FromArgb("#172029");
+        ReaderUi.SetSelected(_continuousButton, _continuousPlayback);
     }
 
     private async Task MoveAsync(int delta)
@@ -349,12 +343,12 @@ public sealed class AudioPlayerPage : ContentPage
         if (_player.IsPlaying)
         {
             _player.Pause();
-            _playButton.Text = "再生";
+            SetPlayIcon(false);
         }
         else
         {
             _player.Start();
-            _playButton.Text = "一時停止";
+            SetPlayIcon(true);
         }
     }
 
@@ -374,7 +368,7 @@ public sealed class AudioPlayerPage : ContentPage
                     _positionSlider.Value = Math.Clamp(_player.CurrentPosition, 0, _positionSlider.Maximum);
                 }
 
-                _playButton.Text = _player.IsPlaying ? "一時停止" : "再生";
+                SetPlayIcon(_player.IsPlaying);
                 UpdateTimeLabel();
             }
 
@@ -488,22 +482,4 @@ public sealed class AudioPlayerPage : ContentPage
         return unitIndex == 0 ? $"{bytes} B" : $"{size:0.0} {units[unitIndex]}";
     }
 
-    private static Button CreateControlButton(string text, double width)
-    {
-        return new Button
-        {
-            Text = text,
-            WidthRequest = width,
-            HeightRequest = 42,
-            Padding = new Thickness(10, 0),
-            FontSize = 14,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Colors.White,
-            BackgroundColor = Color.FromArgb("#172029"),
-            BorderColor = Color.FromArgb("#2B3948"),
-            BorderWidth = 1,
-            CornerRadius = 8
-        };
-    }
 }
-

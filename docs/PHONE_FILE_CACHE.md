@@ -1,5 +1,14 @@
 # Phone file cache
 
+## Drive の接続が切れたとき
+
+- 認証切れだけでは索引も保存したファイルも消えません。同じライブラリで「更新」を押します。Drive API の再接続を求められたら「接続」を選びます。通信が途切れた場合は復旧後にもう一度「更新」を押します。ライブラリの再登録は不要です。
+- 本棚の「端末キャッシュ」を開くと、保存した索引と端末内のファイルを照合します。Drive には接続しません。件数は索引上の閲覧用ファイルを保存済みの項目数です。別のサムネイルや歌詞は数えません。元画像とプレビューの区別がつかない古い索引などでは、閲覧用ファイルが原寸画像とは限りません。「サムネイルのみ」の場合、オフラインで原寸表示や再生ができるとは限りません。閲覧中の一時ファイルや音声の持ち出し保存は別です。
+- チェックは次回の自動保存対象です。チェックを外しても既存のコピーは残ります。再接続後の更新で、未保存、長さの不一致、更新日時・URI などの変更がある対象ファイルを取得します。同期結果の「保存」「再利用」は本体とサムネイルを別のファイルとして数えます。「詳細」で失敗、除外、歌詞の結果を確認できます。
+- 端末移行、アプリのデータ消去やアンインストールでは本体の再取得が必要になります。接続復旧のためのデータ消去は不要です。
+
+## Storage and synchronization
+
 After the user starts a library update in the foreground and its index is saved successfully, the Reader keeps an app-private copy of every eligible indexed file in that EAGLE library. It covers indexed primary files and thumbnails for image, audio, and video entries, including files hidden by the current folder, tag, or search filter. It does not run a background index/update. Lyrics are not EAGLE index assets; matching LRC siblings are cached separately as a bounded 64 KiB sidecar.
 
 All files are included by default. Open **端末キャッシュ** from the bookshelf to search the whole library and turn individual files off or back on. The setting belongs to that library, is written to the saved state, and remains in place across re-indexing. Turning a file off stops future automatic updates but does not delete a saved copy. Turning it back on makes it eligible on the next library update.

@@ -1,6 +1,5 @@
 using CoffeeEagle.Reader.Models;
 using CoffeeEagle.Reader.Services;
-using Microsoft.Maui.Controls.Shapes;
 
 namespace CoffeeEagle.Reader.Pages;
 
@@ -139,17 +138,17 @@ public sealed partial class BookshelfPage
             .Select(library => new PickerOption(
                 library.Id,
                 library.Name,
-                $"{library.SourceLabel}  {library.Assets.Count:N0} items",
+                $"{library.SourceLabel}  ·  {library.Assets.Count:N0}件\n{MediaCounts(library)}",
                 string.Equals(library.Id, _activeLibrary?.Id, StringComparison.Ordinal),
                 "ライブラリ"))
             .Concat([
-                new PickerOption("__add_drive_api__", "Google Drive APIフォルダ追加", "Drive APIでEAGLE .libraryを追加", false, "追加"),
-                new PickerOption("__add_drive_provider__", "Google Drive Providerフォルダ追加", "AndroidのGoogle Drive Providerから追加", false, "追加"),
-                new PickerOption("__add_device__", "端末/同期フォルダ追加", "端末または同期フォルダから追加", false, "追加")
+                new PickerOption("__add_drive_api__", "Google Drive", "フォルダの URL または ID で追加", false, "追加"),
+                new PickerOption("__add_drive_provider__", "Google Drive プロバイダ", "Android のフォルダ選択から追加", false, "追加"),
+                new PickerOption("__add_device__", "端末・同期フォルダ", "端末内の .library から追加", false, "追加")
             ])
             .Concat(_libraries.Select(library => new PickerOption(
                 RemoveLibraryPrefix + library.Id,
-                "削除: " + library.Name,
+                library.Name,
                 "アプリの登録から外します。元ファイルは削除しません",
                 false,
                 "登録削除",
@@ -192,6 +191,7 @@ public sealed partial class BookshelfPage
             return;
         }
 
+        _syncStatusPanel.IsVisible = false;
         _activeLibrary = library;
         _state.ActiveLibraryId = _activeLibrary.Id;
         _state.SelectedFolderId = AllFoldersId;
@@ -224,6 +224,7 @@ public sealed partial class BookshelfPage
         _libraries.RemoveAll(item => string.Equals(item.Id, library.Id, StringComparison.Ordinal));
         if (wasActive)
         {
+            _syncStatusPanel.IsVisible = false;
             _activeLibrary = _libraries.FirstOrDefault();
             _state.ActiveLibraryId = _activeLibrary?.Id;
             _state.SelectedFolderId = AllFoldersId;

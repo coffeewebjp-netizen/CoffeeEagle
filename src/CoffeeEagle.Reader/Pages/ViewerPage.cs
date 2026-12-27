@@ -18,7 +18,7 @@ public sealed class ViewerPage : ContentPage
     private readonly Grid _chrome = new()
     {
         BackgroundColor = Colors.Transparent,
-        Padding = new Thickness(12, 8)
+        Padding = new Thickness(0)
     };
     private readonly Label _titleLabel = new()
     {
@@ -37,13 +37,13 @@ public sealed class ViewerPage : ContentPage
     };
     private readonly Label _tagLabel = new()
     {
-        TextColor = Color.FromArgb("#D6A73B"),
+        TextColor = ReaderUi.Accent,
         FontSize = 12,
         LineBreakMode = LineBreakMode.TailTruncation,
         MaxLines = 1
     };
-    private readonly Button _autoButton = CreateControlButton("自動 OFF", width: 82, fontSize: 13);
-    private readonly Button _intervalButton = CreateControlButton("5秒", width: 58, fontSize: 13);
+    private readonly Button _autoButton = ReaderUi.Action("自動 OFF");
+    private readonly Button _intervalButton = ReaderUi.Action("5秒");
 
     private int _index;
     private bool _chromeVisible = true;
@@ -63,6 +63,7 @@ public sealed class ViewerPage : ContentPage
         _index = Math.Clamp(startIndex, 0, Math.Max(0, assets.Count - 1));
 
         BackgroundColor = Colors.Black;
+        SafeAreaEdges = SafeAreaEdges.All;
         NavigationPage.SetHasNavigationBar(this, false);
         _activeImage = _frontImage;
         _bufferImage = _backImage;
@@ -99,52 +100,51 @@ public sealed class ViewerPage : ContentPage
 
     private View CreateLayout()
     {
-        var backButton = CreateControlButton("←", width: 42, fontSize: 24);
+        var backButton = ReaderUi.IconButton("ce_back.png", "戻る");
         backButton.Clicked += async (_, _) => await Navigation.PopAsync();
 
-        var previousButton = CreateControlButton("‹", width: 42, fontSize: 24);
+        var previousButton = ReaderUi.IconButton("ce_left.png", "前の画像");
         previousButton.Clicked += async (_, _) => await MoveAsync(-1);
 
-        var nextButton = CreateControlButton("›", width: 42, fontSize: 24);
+        var nextButton = ReaderUi.IconButton("ce_right.png", "次の画像");
         nextButton.Clicked += async (_, _) => await MoveAsync(1);
         _autoButton.Clicked += async (_, _) => await ToggleAutoAdvanceAsync();
         _intervalButton.Clicked += async (_, _) => await ChangeAutoAdvanceSecondsAsync();
 
+        var heading = new VerticalStackLayout
+        {
+            Spacing = 2, VerticalOptions = LayoutOptions.Center, Children = { _titleLabel, _tagLabel }
+        };
         var top = new Grid
         {
-            Padding = new Thickness(8, 6),
-            BackgroundColor = Color.FromArgb("#B00B0E12"),
-            ColumnDefinitions =
+            Padding = new Thickness(8, 6, 18, 24),
+            Background = new LinearGradientBrush
             {
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto)
+                EndPoint = new Point(0, 1),
+                GradientStops = { new(Color.FromArgb("#EF090C12"), 0), new(Color.FromArgb("#99090C12"), 0.7f), new(Colors.Transparent, 1) }
             },
-            ColumnSpacing = 10,
-            Children = { backButton, _titleLabel, _counterLabel }
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 10
         };
-        Grid.SetColumn(_titleLabel, 1);
-        Grid.SetColumn(_counterLabel, 2);
+        top.Add(backButton);
+        top.Add(heading, 1);
+        top.Add(_counterLabel, 2);
 
-        var bottom = new Grid
+        _autoButton.Padding = _intervalButton.Padding = new Thickness(8, 4);
+        _autoButton.FontSize = _intervalButton.FontSize = 13;
+        SemanticProperties.SetHint(_intervalButton, "自動めくりの間隔を変更");
+        var tools = new Grid
         {
-            Padding = new Thickness(8, 6),
-            BackgroundColor = Color.FromArgb("#B00B0E12"),
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Auto),
-                new ColumnDefinition(GridLength.Auto)
-            },
-            ColumnSpacing = 8,
-            Children = { previousButton, _tagLabel, _intervalButton, _autoButton, nextButton }
+            Padding = 5, ColumnSpacing = 4,
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }
         };
-        Grid.SetColumn(_tagLabel, 1);
-        Grid.SetColumn(_intervalButton, 2);
-        Grid.SetColumn(_autoButton, 3);
-        Grid.SetColumn(nextButton, 4);
+        tools.Add(previousButton);
+        tools.Add(_autoButton, 1);
+        tools.Add(_intervalButton, 2);
+        tools.Add(nextButton, 3);
+        var bottom = ReaderUi.Panel(tools, Color.FromArgb("#E6111620"), 30);
+        bottom.MaximumWidthRequest = 380;
+        bottom.Margin = new Thickness(16, 0, 16, 16);
 
         _chrome.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         _chrome.RowDefinitions.Add(new RowDefinition(GridLength.Star));
@@ -299,6 +299,7 @@ public sealed class ViewerPage : ContentPage
         var asset = _assets[_index];
         _titleLabel.Text = asset.Name;
         _counterLabel.Text = $"{_index + 1:N0} / {_assets.Count:N0}";
+        _tagLabel.IsVisible = asset.Tags.Count > 0;
         _tagLabel.Text = asset.Tags.Count == 0 ? string.Empty : string.Join("  ", asset.Tags);
     }
 
@@ -460,9 +461,7 @@ public sealed class ViewerPage : ContentPage
     private void UpdateAutoControls()
     {
         _autoButton.Text = _autoAdvanceEnabled ? "自動 ON" : "自動 OFF";
-        _autoButton.BackgroundColor = _autoAdvanceEnabled
-            ? Color.FromArgb("#21423D")
-            : Color.FromArgb("#172029");
+        ReaderUi.SetSelected(_autoButton, _autoAdvanceEnabled);
         _intervalButton.Text = $"{_autoAdvanceSeconds}秒";
     }
 
@@ -483,21 +482,4 @@ public sealed class ViewerPage : ContentPage
         };
     }
 
-    private static Button CreateControlButton(string text, double width, double fontSize)
-    {
-        return new Button
-        {
-            Text = text,
-            WidthRequest = width,
-            HeightRequest = 38,
-            Padding = new Thickness(8, 0),
-            FontSize = fontSize,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Colors.White,
-            BackgroundColor = Color.FromArgb("#172029"),
-            BorderColor = Color.FromArgb("#2B3948"),
-            BorderWidth = 1,
-            CornerRadius = 8
-        };
-    }
 }

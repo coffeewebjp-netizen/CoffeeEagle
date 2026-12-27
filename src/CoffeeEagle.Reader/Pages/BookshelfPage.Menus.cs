@@ -1,6 +1,5 @@
 using CoffeeEagle.Reader.Models;
 using CoffeeEagle.Reader.Services;
-using Microsoft.Maui.Controls.Shapes;
 
 namespace CoffeeEagle.Reader.Pages;
 
@@ -16,15 +15,24 @@ public sealed partial class BookshelfPage
             return;
         }
 
-        var items = library.Assets
-            .GroupBy(PhoneFileCacheService.ExclusionKey, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .OrderBy(asset => asset.Name, StringComparer.CurrentCultureIgnoreCase)
-            .Select(asset => new PhoneCachePreferenceItem(
-                PhoneFileCacheService.ExclusionKey(asset),
-                string.IsNullOrWhiteSpace(asset.Name) ? asset.FileName : asset.Name,
-                $"{asset.MediaKind}  ·  {asset.FileName}"))
-            .ToList();
+        if (_isBusy || _activeSheetCancel is not null) return;
+        List<PhoneCachePreferenceItem> items;
+        SetBusy(true, "端末の保存状況を確認中…");
+        try
+        {
+            items = await Task.Run(() => PhoneCachePreferenceItem.Snapshot(library.Assets,
+                (asset, uri) => _phoneCache.TryGetCachedPath(asset, uri, out _)));
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlertAsync("保存状況を確認できませんでした", ex.Message, "OK");
+            return;
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+        if (_activeLibrary != library || Navigation.NavigationStack.LastOrDefault() != this) return;
         var popup = new PhoneCachePreferenceView(items, library.PhoneCacheExcludedSourceInfoIds);
         var excluded = await ShowBottomSheetAsync(popup, popup.Completion, popup.Cancel);
         if (excluded is null) return;
@@ -59,13 +67,13 @@ public sealed partial class BookshelfPage
         var items = BuildFolderMenuItems(_activeLibrary);
         var options = new List<PickerOption>
         {
-            new(AllFoldersId, "すべて", $"{_activeLibrary.Assets.Count:N0} items", IsSelectedFolder(AllFoldersId), "フォルダ"),
-            new(UnfiledFoldersId, "未分類", $"{_activeLibrary.Assets.Count(asset => asset.FolderIds.Count == 0):N0} items", IsSelectedFolder(UnfiledFoldersId), "フォルダ")
+            new(AllFoldersId, "すべて", $"{_activeLibrary.Assets.Count:N0}件", IsSelectedFolder(AllFoldersId), "フォルダ"),
+            new(UnfiledFoldersId, "未分類", $"{_activeLibrary.Assets.Count(asset => asset.FolderIds.Count == 0):N0}件", IsSelectedFolder(UnfiledFoldersId), "フォルダ")
         };
         options.AddRange(items.Select(item => new PickerOption(
             item.Folder.Id,
             item.DisplayName,
-            item.Count > 0 ? $"{item.Count:N0} items" : "空のフォルダ",
+            item.Count > 0 ? $"{item.Count:N0}件" : "空のフォルダ",
             IsSelectedFolder(item.Folder.Id),
             item.Depth == 0 ? "フォルダ" : $"階層 {item.Depth + 1}",
             item.Depth)));
@@ -140,24 +148,26 @@ public sealed partial class BookshelfPage
             return default;
         }
 
-        var previousCancel = _activeSheetCancel;
+        if (_activeSheetCancel is not null) return default;
         _activeSheetCancel = cancel;
         var backdrop = new Grid
         {
-            BackgroundColor = Color.FromArgb("#01000000"),
+            BackgroundColor = Color.FromArgb("#99040810"),
             InputTransparent = false
         };
-        var panel = new Border
+        var grip = new BoxView
         {
-            BackgroundColor = Color.FromArgb("#660B0E12"),
-            Stroke = Color.FromArgb("#80334150"),
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 12 },
-            Content = popup,
-            VerticalOptions = LayoutOptions.End,
-            HeightRequest = Math.Min(Math.Max(420, Height * 0.72), 620),
-            Margin = new Thickness(10, 0, 10, 10)
+            Color = Color.FromArgb("#657087"), CornerRadius = 2, WidthRequest = 38,
+            HeightRequest = 4, HorizontalOptions = LayoutOptions.Center, Margin = new Thickness(0, 10, 0, 0)
         };
+        var sheet = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+        sheet.Add(grip);
+        sheet.Add(popup, 0, 1);
+        var panel = ReaderUi.Panel(sheet, ReaderUi.Surface, 26);
+        panel.VerticalOptions = LayoutOptions.End;
+        panel.MaximumWidthRequest = 640;
+        panel.Margin = new Thickness(6, 0, 6, 6);
+
         var overlay = new Grid
         {
             Opacity = 0,
@@ -172,6 +182,11 @@ public sealed partial class BookshelfPage
         backdrop.GestureRecognizers.Add(backdropTap);
 
         TResult? result = default;
+        overlay.SizeChanged += (_, _) =>
+        {
+            if (overlay.Height > 0)
+                panel.HeightRequest = Math.Min(760, Math.Min(Math.Max(1, overlay.Height - 12), Math.Max(500, overlay.Height * 0.84)));
+        };
         root.Children.Add(overlay);
         panel.TranslationY = 32;
         try
@@ -191,7 +206,7 @@ public sealed partial class BookshelfPage
             root.Children.Remove(overlay);
             if (ReferenceEquals(_activeSheetCancel, cancel))
             {
-                _activeSheetCancel = previousCancel;
+                _activeSheetCancel = null;
             }
         }
 

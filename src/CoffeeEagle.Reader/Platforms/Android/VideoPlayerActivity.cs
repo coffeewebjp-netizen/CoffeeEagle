@@ -194,12 +194,7 @@ public sealed class VideoPlayerActivity : Activity
 
     private Android.Views.View CreateTopBar(string title)
     {
-        var backButton = new AndroidButton(this)
-        {
-            Text = "戻る"
-        };
-        backButton.SetTextColor(AndroidColor.White);
-        backButton.SetBackgroundColor(AndroidColor.Rgb(23, 32, 41));
+        var backButton = CreateTransportButton("戻る");
         backButton.Click += (_, _) => Finish();
 
         var titleView = new TextView(this)
@@ -210,15 +205,15 @@ public sealed class VideoPlayerActivity : Activity
         titleView.SetTextColor(AndroidColor.White);
         titleView.SetSingleLine(true);
         titleView.Gravity = GravityFlags.CenterVertical;
-        titleView.SetPadding(12, 0, 0, 0);
+        titleView.SetPadding(Dp(12), 0, 0, 0);
 
         var topBar = new LinearLayout(this)
         {
             Orientation = Orientation.Horizontal
         };
         topBar.SetGravity(GravityFlags.CenterVertical);
-        topBar.SetPadding(14, 10, 14, 10);
-        topBar.SetBackgroundColor(AndroidColor.Argb(188, 11, 14, 18));
+        topBar.SetPadding(Dp(12), Dp(8), Dp(12), Dp(8));
+        topBar.SetBackgroundColor(AndroidColor.Argb(216, 13, 16, 22));
         topBar.AddView(backButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent));
         topBar.AddView(titleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
         return topBar;
@@ -271,16 +266,16 @@ public sealed class VideoPlayerActivity : Activity
             UpdatePositionViews();
         };
 
-        _playButton = CreateTransportButton("一時停止");
+        _playButton = CreateTransportButton("一時停止", primary: true);
         _playButton.Click += (_, _) => TogglePlayback();
 
         var rewindParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
         {
-            RightMargin = 8
+            RightMargin = Dp(8)
         };
         var playParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
         {
-            RightMargin = 12
+            RightMargin = Dp(12)
         };
 
         var buttonRow = new LinearLayout(this)
@@ -296,21 +291,25 @@ public sealed class VideoPlayerActivity : Activity
         {
             Orientation = Orientation.Vertical
         };
-        controls.SetPadding(16, 8, 16, 14);
-        controls.SetBackgroundColor(AndroidColor.Argb(188, 11, 14, 18));
+        controls.SetPadding(Dp(12), Dp(4), Dp(12), Dp(14));
+        controls.SetBackgroundColor(AndroidColor.Argb(216, 13, 16, 22));
         controls.AddView(_seekBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         controls.AddView(buttonRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         return controls;
     }
 
-    private AndroidButton CreateTransportButton(string text)
+    private int Dp(int value) => (int)Math.Round(value * (Resources?.DisplayMetrics?.Density ?? 1f));
+
+    private AndroidButton CreateTransportButton(string text, bool primary = false)
     {
-        var button = new AndroidButton(this)
-        {
-            Text = text
-        };
-        button.SetTextColor(AndroidColor.White);
-        button.SetBackgroundColor(AndroidColor.Rgb(23, 32, 41));
+        var shape = new Android.Graphics.Drawables.GradientDrawable();
+        shape.SetCornerRadius(Dp(24));
+        shape.SetColor(primary ? AndroidColor.Rgb(145, 213, 255) : AndroidColor.Rgb(36, 43, 56));
+        var button = new AndroidButton(this) { Text = text, TextSize = 14, Background = shape };
+        button.SetMinHeight(Dp(48));
+        button.SetMinWidth(Dp(68));
+        button.SetPadding(Dp(12), 0, Dp(12), 0);
+        button.SetTextColor(primary ? AndroidColor.Rgb(9, 35, 57) : AndroidColor.White);
         return button;
     }
 

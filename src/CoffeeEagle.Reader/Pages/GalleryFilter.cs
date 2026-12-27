@@ -34,6 +34,13 @@ internal sealed record FilterPreview(IReadOnlyList<FilterRow> Rows, PreviewGroup
 // instruction to decode a local movie only once its tile is on screen.
 internal sealed record PreviewArtwork(string Source, bool VideoFrame = false, byte[]? Content = null)
 {
+    public static PreviewArtwork Placeholder(EagleAsset asset) => new(asset.MediaKind switch
+    {
+        EagleAssetMediaKind.Audio => "ce_wave.png",
+        EagleAssetMediaKind.Video => "ce_video.png",
+        _ => "ce_library.png"
+    });
+
     public static PreviewArtwork? Resolve(EagleAsset asset, Func<string, string?> localPath,
         Func<string, byte[]?>? displayed = null)
     {
@@ -55,32 +62,37 @@ internal sealed record PreviewArtwork(string Source, bool VideoFrame = false, by
     }
 }
 
-internal sealed class PreviewGroup(int limit)
+internal sealed class PreviewGroup(int limit, bool browsable = true)
 {
     public int Count { get; private set; }
     public List<PreviewArtwork> Samples { get; } = [];
+    public List<EagleAsset> Members { get; } = [];
     private int _localCount;
 
     public void Add(EagleAsset asset, Func<EagleAsset, PreviewArtwork?> localPath)
     {
         Count++;
-        if (_localCount == limit) return;
-        var path = localPath(asset);
-        if (path is not null)
+        // Keep the same preferred covers at the front. The rest are lightweight
+        // references in library order. No extra cache lookups for offscreen items.
+        if (_localCount < limit && localPath(asset) is { } path)
         {
-            // Prefer real covers to placeholders even when early items have no local art.
             if (Samples.Count == limit) Samples.RemoveAt(limit - 1);
-            Samples.Insert(_localCount++, path);
+            Samples.Insert(_localCount, path);
+            if (browsable) Members.Insert(_localCount, asset);
+            _localCount++;
         }
-        else if (Samples.Count < limit)
+        else
         {
-            Samples.Add(new PreviewArtwork(asset.MediaKind switch
-            {
-                EagleAssetMediaKind.Audio => "ce_wave.png",
-                EagleAssetMediaKind.Video => "ce_video.png",
-                _ => "ce_library.png"
-            }));
+            if (browsable) Members.Add(asset);
+            if (Samples.Count < limit) Samples.Add(PreviewArtwork.Placeholder(asset));
         }
+    }
+
+    public PreviewArtwork? InitialArtwork(EagleAsset asset)
+    {
+        for (var i = 0; i < Samples.Count && i < Members.Count; i++)
+            if (ReferenceEquals(Members[i], asset)) return Samples[i];
+        return null;
     }
 }
 
@@ -159,7 +171,7 @@ internal sealed class GalleryFilter
         var comparer = showTags ? TagComparer : FolderComparer;
         var selected = showTags ? selection.Tags.ToHashSet(comparer) : new HashSet<string>(comparer) { selection.Folder };
         var groups = choices.ToDictionary(c => c.Key, _ => new PreviewGroup(3), comparer);
-        var result = new PreviewGroup(5);
+        var result = new PreviewGroup(5, browsable: false);
         foreach (var entry in MatchingTagsAndSearch(selection, search, token))
         {
             // Choosing a folder replaces the folder constraint. Choosing a tag

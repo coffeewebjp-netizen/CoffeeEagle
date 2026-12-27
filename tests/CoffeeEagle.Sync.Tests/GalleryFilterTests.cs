@@ -75,10 +75,68 @@ internal static class GalleryFilterTests
                         ? row.Selected ? selection : selection.ToggleTag(row.Choice.Key)
                         : selection with { Folder = row.Choice.Key };
                     var matches = index.Results(next, query).Select(Local).ToArray();
+                    check(row.Group.Members.Select(Local).SequenceEqual(matches),
+                        "scrolled items differ from applied gallery");
                     check(row.Group.Count == matches.Length && row.Group.Samples.SequenceEqual(matches.Take(3)),
                         $"prospective count or samples differ for {row.Choice.Key}");
                 }
             }
+            return Task.CompletedTask;
+        });
+
+        await test("each horizontal preview exposes every member once and keeps the first three local covers", () =>
+        {
+            foreach (var count in new[] { 0, 1, 2, 3, 4, 7, 2500 })
+            {
+                var items = Enumerable.Range(0, count).Select(i => new EagleAsset
+                {
+                    Id = i.ToString(), Name = "same", Tags = ["all", "ALL"],
+                    FolderIds = ["parent", "child"], MediaKind = EagleAssetMediaKind.Video
+                }).ToList();
+                var collection = new GalleryFilter(new EagleLibrary
+                {
+                    Assets = items,
+                    Folders = [new() { Id = "parent" }, new() { Id = "child", ParentId = "parent" }]
+                });
+                foreach (var tags in new[] { true, false })
+                {
+                    var lookups = 0;
+                    var view = collection.Preview(new GallerySelection(GalleryFilter.All, ["all"]), "", tags,
+                        item =>
+                        {
+                            lookups++;
+                            var n = int.Parse(item.Id);
+                            return n % 2 == 0 ? null : new PreviewArtwork("local-" + n, VideoFrame: true);
+                        });
+                    var row = Group(view, tags ? "all" : "parent");
+                    var covers = items.Where((_, i) => i % 2 != 0).Take(3).ToList();
+                    var expected = covers.Concat(items.Except(covers));
+                    check(row.Count == count && row.Members.SequenceEqual(expected), "duplicate, missing or misordered member");
+                    check(row.Samples.Count == Math.Min(3, count), "wrong initial viewport size");
+                    for (var i = 0; i < row.Members.Count; i++)
+                    {
+                        var picture = row.InitialArtwork(row.Members[i]);
+                        check(i < 3 ? picture == row.Samples[i] : picture is null, "offscreen item preloaded or wrong tile");
+                        if (i < covers.Count)
+                            check(picture is { VideoFrame: true } && picture.Source == "local-" + covers[i].Id, "wrong cover");
+                    }
+                    check(view.Result.Members.Count == 0 && view.Result.Samples.Count == Math.Min(5, count),
+                        "fixed summary changed");
+                    check(lookups <= 28, "scrolling support probed the entire library");
+                }
+            }
+            return Task.CompletedTask;
+        });
+
+        await test("changing the draft discards old preview members and preserves other rows", () =>
+        {
+            var before = index.Preview(GallerySelection.Empty, "", true, Local);
+            var after = index.Preview(chosen, search, true, Local);
+            check(Group(before, "Lake").Members.Select(a => a.Id).SequenceEqual(["a", "b", "c", "d"]),
+                "first browse result lost its fourth image");
+            check(Group(after, "Lake").Members.Single().Id == "a" && Group(after, "B").Members.Count == 0,
+                "a previous fourth image survived narrowing");
+            check(Group(before, "Lake").Members.Count == 4, "other row source was mutated");
             return Task.CompletedTask;
         });
 

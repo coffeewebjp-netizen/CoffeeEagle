@@ -29,11 +29,17 @@ internal sealed class PreviewImage : Image
         Start();
     }
 
-    public void ShowShelf(ImageSource? source, Aspect aspect, Func<PreviewArtwork?>? localVideo = null)
+    public void ShowDeferred(PreviewArtwork placeholder, Func<PreviewArtwork?> lookup)
+    {
+        ShowShelf(ImageSource.FromFile(placeholder.Source),
+            placeholder.Source == "ce_wave.png" ? Aspect.AspectFill : Aspect.Center, lookup);
+    }
+
+    public void ShowShelf(ImageSource? source, Aspect aspect, Func<PreviewArtwork?>? lookup = null)
     {
         Cancel();
         _art = null;
-        _lookup = localVideo;
+        _lookup = lookup;
         Aspect = aspect;
         Source = source;
         Start();
@@ -56,7 +62,12 @@ internal sealed class PreviewImage : Image
         try
         {
             var art = _lookup is { } lookup ? await Task.Run(lookup, request.Token) : _art;
-            if (request.IsCancellationRequested || art is not { VideoFrame: true }) return;
+            if (request.IsCancellationRequested || _request != request || art is null) return;
+            if (!art.VideoFrame)
+            {
+                Show(art);
+                return;
+            }
             var bytes = await VideoCover.ReadAsync(art.Source, request.Token);
             if (bytes is null || request.IsCancellationRequested || _request != request) return;
             Aspect = Aspect.AspectFill;

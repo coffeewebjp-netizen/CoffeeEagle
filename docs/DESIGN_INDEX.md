@@ -20,7 +20,7 @@ CoffeeEagle is Android-only. Do not look for a Studio/PC app.
 | `.library` 索引 | `DESIGN.md` 対象データ | `Services/EagleLibraryIndexer.cs` と `EagleLibraryIndexer.{Scan,Read,Metadata,Types}.cs` |
 | Google Drive 同期 | `docs/GOOGLE_DRIVE_CREDENTIALS.md` | `Services/GoogleDriveLibraryService.cs` と `GoogleDriveLibraryService.{Auth,Scan,Http,Metadata,Types}.cs` |
 | 本棚 | `DESIGN.md` | `Pages/BookshelfPage.cs` と `BookshelfPage.{Layout,Sync,Library,Menus,Types}.cs` |
-| フォルダ・タグの絞り込み | `README.md` スマホでの操作 | `Pages/GalleryFilter.cs`, `Pages/GalleryFilterView.cs`, `Pages/BookshelfPage.Menus.cs` |
+| フォルダ・タグの絞り込み | `README.md` スマホでの操作 | `Pages/GalleryFilter.cs`, `Pages/GalleryFilterView.cs`, `Pages/PreviewRail.cs`, `Pages/BookshelfPage.Menus.cs` |
 | 画像ビューア | `DESIGN.md` | `Pages/ViewerPage.cs` |
 | 通常ファイルの端末キャッシュ | docs/PHONE_FILE_CACHE.md | Services/PhoneFileCacheService.cs, PhoneFileCacheStore.cs, PhoneFileCacheKey.cs, Pages/BookshelfPage.Sync.cs |
 | 動画 / 音声 | `DESIGN.md` | `Platforms/Android/VideoPlayerActivity.cs`, `Pages/AudioPlayerPage.cs` |

@@ -276,16 +276,25 @@ internal sealed class GalleryFilterView : ContentView
         };
         var text = new VerticalStackLayout { Spacing = 1, VerticalOptions = LayoutOptions.Center, Children = { parent, name } };
         var count = new Label { FontSize = 12, TextColor = ReaderUi.Muted, VerticalTextAlignment = TextAlignment.Center };
-        var strip = new SampleStrip(3, 40);
+        // Only the left part selects a candidate. A horizontal drag, including
+        // a short drag near the edge of the strip, must never toggle a tag.
+        var choose = new Grid
+        {
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
+            ColumnSpacing = 8, Padding = new Thickness(9, 0, 8, 0), BackgroundColor = Colors.Transparent
+        };
+        indicator.InputTransparent = text.InputTransparent = count.InputTransparent = true;
+        choose.Add(indicator);
+        choose.Add(text, 1);
+        choose.Add(count, 2);
+        var strip = new PreviewRail(_images);
         var grid = new Grid
         {
-            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(new GridLength(0.93, GridUnitType.Star)) },
-            ColumnSpacing = 8, Padding = new Thickness(9, 7), InputTransparent = true
+            ColumnDefinitions = { new(new GridLength(1.5, GridUnitType.Star)), new(GridLength.Star) },
+            Padding = new Thickness(0, 0, 9, 0), MinimumHeightRequest = 58
         };
-        grid.Add(indicator);
-        grid.Add(text, 1);
-        grid.Add(count, 2);
-        grid.Add(strip, 3);
+        grid.Add(choose);
+        grid.Add(strip, 1);
         var panel = ReaderUi.Panel(grid, ReaderUi.Surface, 15);
         panel.Margin = new Thickness(0, 2);
         panel.MinimumHeightRequest = 58;
@@ -294,10 +303,14 @@ internal sealed class GalleryFilterView : ContentView
         {
             if (panel.BindingContext is FilterRow row) await ChooseAsync(row);
         };
-        panel.GestureRecognizers.Add(tap);
+        choose.GestureRecognizers.Add(tap);
         panel.BindingContextChanged += (_, _) =>
         {
-            if (panel.BindingContext is not FilterRow row) return;
+            if (panel.BindingContext is not FilterRow row)
+            {
+                strip.Show(null);
+                return;
+            }
             name.Text = (_showTags ? "# " : "") + row.Choice.Name;
             name.TextColor = row.Selected ? ReaderUi.Accent : ReaderUi.Text;
             parent.Text = row.Choice.Parent;
@@ -309,7 +322,7 @@ internal sealed class GalleryFilterView : ContentView
             indicator.StrokeThickness = row.Selected ? 0 : 1.5;
             mark.Text = row.Selected ? "✓" : "";
             strip.Show(row.Group);
-            SemanticProperties.SetDescription(panel,
+            SemanticProperties.SetDescription(choose,
                 $"{row.Choice.Parent} {name.Text}、{count.Text}、{(row.Selected ? "選択中" : "未選択")}");
         };
         panel.SetBinding(BindingContextProperty, static (Option option) => option.Row);
